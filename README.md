@@ -1,1 +1,68 @@
-# anp-12-time-progress-bar
+# Time & Goals Progress Tracker (`anp-12-time-progress-bar`)
+
+> A lightweight, fully UI-driven Amplenote time tracker and Windows-style live event countdown dashboard with customizable daily tracking windows, grid progress lines, hoverable event context popovers, 8 light/dark themes, card backdrops, and zero hardcoded goals.
+
+---
+
+## Quick Start
+
+1. **Create a Plugin Note** in Amplenote (e.g., `Time & Goals Tracker`).
+2. **Add the Metadata Table** at the top of the note:
+
+| Field | Value |
+| :--- | :--- |
+| `name` | Time & Goals Tracker |
+| `description` | Live daily time window tracker and Windows-style event countdown dashboard. |
+| `icon` | `hourglass_bottom` |
+| `setting` | `Time Progress Tracker Data [Do not Edit!]` |
+
+3. **Add a JavaScript Code Block** below the table (` ```javascript `) and paste the compiled bundle from [`./build/time-progress-bar.compiled.js`](./build/time-progress-bar.compiled.js).
+4. **Install & Launch**: Open Amplenote's **Jump to Note** (`Ctrl+O` / Quick Search) and run one of the global `appOption` commands:
+   - **Open Sidebar Tracker** — opens in Peek Viewer (automatically falls back to fullscreen on mobile).
+   - **Open Fullscreen Tracker** — opens as a dedicated full-screen workspace tab.
+   - **Quick Add Event** — opens Amplenote's native prompter to add a new event from anywhere.
+
+---
+
+## Features
+
+- **Live Today's Time Window**: Header displays the live clock, current date, and clickable `From → To` window pill (`00:00 → 23:59` by default, editable in UI), paired with a grid-lined progress bar.
+- **Windows-Style Event Countdowns**: Live `Days / Hrs / Min / Sec` countdown tiles alongside a slim grid-lined progress bar and percentage readout.
+- **Full Event Lifecycle (Add / Edit / Pin / Done / Reopen / Delete)**:
+  - Add or edit events directly inside the UI modal (name, start/end date & time, context notes, category tag, accent color, card backdrop, custom image URL, pin to top).
+  - Manage **Active**, **Done**, and **All** progress bars separately, with search, category filter, sorting (*Due Soonest*, *Highest %*, *Lowest %*, *Name*, *Newest*), and **Grid / Compact** layout toggle.
+- **Hover & Tap `i` Context Popover**: Every card includes an `i` button showing full event context, start/end timestamps, and total span on hover (desktop) or tap (mobile/touch).
+- **Dynamic Calendar Presets & Native Prompt**: One-click `Presets` menu creates dynamic bars from the current date (*Rest of Today*, *This Week*, *This Month*, *This Quarter*, *This Year*) or launches **Amplenote Prompt**.
+- **8 Curated Themes & Card Backdrops**: Cycle between 4 dark themes (*Midnight Slate*, *Obsidian Violet*, *Emerald Forest*, *Dracula Neo*) and 4 light themes (*Clean Daylight*, *Sepia Parchment*, *Frost Slate*, *Lavender Blossom*) via the header button or keyboard shortcut **`T`**. Customize individual cards with 6 built-in backdrops or a custom image URL with live modal preview.
+- **Adaptive Narrow & Wide Layouts**: Automatically adapts between narrow Peek Viewer / mobile panes and wide fullscreen desktops, with dedicated mouse-wheel scrolling and a floating scroll-to-top button.
+- **Zero-Note Persistence & Backups**: All events and UI preferences persist in `app.settings["Time Progress Tracker Data [Do not Edit!]"]`, plus JSON **Export / Import** (bounded at 512 KB / 500 events) inside Settings.
+
+---
+
+## Configuration
+
+All settings are managed from the in-UI **Settings (`⚙️`)** modal—no code edits required:
+
+| Setting | Default | Description |
+| :--- | :--- | :--- |
+| **Today's Window Label** | `Today's Time Window` | Custom title for the daily progress bar. |
+| **Track From / Track Until** | `00:00` → `23:59` | Start and end `HH:MM` (supports overnight ranges). |
+| **Theme Palette** | `midnight` | 8 instant-switching light/dark themes. |
+| **Progress Grid Lines** | `4` (25%) | Vertical tick divisions (`0`, `2`, `4`, `5`, `10`). |
+| **Percent Decimals** | `2` | Decimal places shown (`0`, `1`, or `2`). |
+| **Countdown Refresh Rate** | `1000` ms | Live (`1s`), Balanced (`5s`), or Battery Saver (`1m`). |
+| **Show Today's Bar / Seconds / Animations / Auto-Complete** | `true / true / true / false` | Toggle daily bar, seconds tile, bar animations, and auto-archiving expired events. |
+| **Dashboard Background URL** | `""` | Optional `http(s)` or `data:image` wallpaper with readability scrim. |
+
+---
+
+## Development & Documentation
+
+- **Bundle**: `node esbuild.js 12` → [`./build/time-progress-bar.compiled.js`](./build/time-progress-bar.compiled.js)
+- **Test**: `npx jest "anp-12-time-progress-bar/test" --verbose` (with `NODE_OPTIONS=--experimental-vm-modules`)
+- **Lint & Format**: `npx eslint "anp-12-time-progress-bar/"` and `npx prettier --check "anp-12-time-progress-bar/time-progress-bar.js" "anp-12-time-progress-bar/lib/**/*.js"`
+- **Further Docs**:
+  - [Code Documentation](./CODE_DOCUMENTATION.md)
+  - [Design Philosophy](./DESIGN_PHILOSOPHY.md)
+  - [Security Audit](./SECURITY.md)
+  - [Test Report](./test/time-progress-bar.test.md)

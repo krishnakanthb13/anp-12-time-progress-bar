@@ -1,0 +1,63 @@
+# Security Audit — time-progress-bar (Updated)
+**Date**: 2026-12-03
+**Auditor**: Agent
+
+## Summary
+| Severity | Count |
+|---|---|
+| 🔴 Critical | 0 |
+| 🟡 Warning | 0 (both prior warnings resolved) |
+| 🟢 Passed | 8 |
+
+## Findings
+
+### 🔴 Critical
+- None.
+
+### 🟡 Warning
+- None.
+- **Resolved since previous audit**:
+  1. **Eliminated `innerHTML` DOM template rendering** ([clientScript.js](./lib/ui/clientScript.js)): Replaced all `innerHTML` assignments with pure DOM construction (`createEl`, `createSvgIcon`, `createCardNode`, `textContent`, `replaceChildren`). Zero `innerHTML` calls remain anywhere in the plugin.
+  2. **Bounded JSON backup import size & count** ([clientScript.js](./lib/ui/clientScript.js)): Enforced `MAX_IMPORT_BYTES = 512 * 1024` (512 KB) and `MAX_IMPORT_EVENTS = 500` before reading or parsing imported JSON files.
+
+### 🟢 Passed
+- No hardcoded secrets, API keys, passwords, or long literal tokens found in `time-progress-bar.js` or `lib/**/*.js`.
+- No `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `eval()`, `document.write()`, or `new Function()` usage anywhere in plugin source.
+- All user-entered strings render via `textContent` (client DOM) or `escapeErrorText()` (server error fallback).
+- `sanitizeColor()`, `VALID_BACKDROP_IDS`, `sanitizeUrl()`, and `sanitizeImageUrl()` strictly validate style and URL fields.
+- Inline bootstrap JSON in [dashboardTemplate.js](./lib/ui/dashboardTemplate.js#L5-L10) escapes `<`, `>`, and `&` (`\u003c`, `\u003e`, `\u0026`).
+- `MAX_IMPORT_BYTES` (512 KB) and `MAX_IMPORT_EVENTS` (500) cap JSON backup imports.
+- `npm audit` reported `0` vulnerabilities (`info: 0, low: 0, moderate: 0, high: 0, critical: 0`).
+- Prettier, ESLint, and `node esbuild.js 12` passed cleanly after all fixes.
+
+---
+
+# Security Audit — time-progress-bar
+**Date**: 2026-12-03
+**Auditor**: Agent
+
+## Summary
+| Severity | Count |
+|---|---|
+| 🔴 Critical | 0 (1 found and resolved) |
+| 🟡 Warning | 2 |
+| 🟢 Passed | 6 |
+
+## Findings
+
+### 🔴 Critical
+- None remaining.
+- **Resolved during audit**:
+  1. **Unvalidated `evt.color`, `evt.backdrop`, and `bgImageUrl` on JSON import / style interpolation** ([clientScript.js](./lib/ui/clientScript.js), [progressMath.js](./lib/core/progressMath.js)): Added strict `sanitizeColor()` (`^#[0-9a-fA-F]{6}$`), `VALID_BACKDROP_IDS` allow-list enforcement, tighter `sanitizeUrl()` / `sanitizeImageUrl()` disallowing quotes/parentheses/angle-brackets/whitespace in HTTP(S) URLs, and full field normalization on JSON backup import before rendering.
+
+### 🟡 Warning
+- **`innerHTML` DOM template rendering** ([clientScript.js](./lib/ui/clientScript.js#L257-L505)): Dynamic HTML blocks (`renderEvents`, `updateCategoryControls`, `buildGridMarkup`, `buildScaleLabels`, `updateViewModeButton`) assign `innerHTML`. All user-controlled text flows through `escapeHtml()`, colors through `sanitizeColor()`, backdrops through `VALID_BACKDROP_IDS`, and URLs through `sanitizeUrl()`; flagged for periodic review.
+- **Unbounded JSON backup file size on import** ([clientScript.js](./lib/ui/clientScript.js#L972-L1001)): `#import-file-input` reads and parses selected JSON files without a file size cap (consider adding a client-side size limit if importing large files).
+
+### 🟢 Passed
+- No hardcoded secrets, API keys, passwords, or long literal tokens found in `time-progress-bar.js` or `lib/**/*.js`.
+- No `eval()`, `document.write()`, `new Function()`, `outerHTML`, or `insertAdjacentHTML` usage anywhere in plugin source.
+- Inline bootstrap JSON in [dashboardTemplate.js](./lib/ui/dashboardTemplate.js#L5-L10) escapes `<`, `>`, and `&` as Unicode escapes (`\u003c`, `\u003e`, `\u0026`) to prevent `</script>` breakout.
+- All user-entered text (`name`, `category`, `context`, `id`, error messages) is HTML-escaped via `escapeHtml()` / `escapeErrorText()`.
+- `npm audit` reported `0` vulnerabilities (`info: 0, low: 0, moderate: 0, high: 0, critical: 0`).
+- Bundle verification (`node esbuild.js 12`) and ESLint (`eslint anp-12-time-progress-bar/`) passed cleanly after security fixes.
