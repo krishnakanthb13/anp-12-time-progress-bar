@@ -66,6 +66,19 @@ var VALID_THEME_IDS = new Set(THEMES.map((t) => t.id));
 var VALID_BACKDROP_IDS = new Set(BACKDROP_PRESETS.map((b) => b.id));
 var VALID_SORTS = /* @__PURE__ */ new Set(["soonest", "progressDesc", "progressAsc", "name", "newest"]);
 var TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
+var ISO_TZ_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/i;
+function normalizeBoolean(value, fallback) {
+  if (typeof value === "boolean") return value;
+  if (value === "true") return true;
+  if (value === "false") return false;
+  return fallback;
+}
+function isValidCalendarDate(year, month, day) {
+  if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) return false;
+  if (month < 1 || month > 12 || day < 1 || day > 31) return false;
+  const probe = new Date(year, month - 1, day, 0, 0, 0, 0);
+  return probe.getFullYear() === year && probe.getMonth() === month - 1 && probe.getDate() === day;
+}
 function normalizeTimeString(value, fallback) {
   if (typeof value === "string" && TIME_RE.test(value.trim())) {
     return value.trim();
@@ -94,15 +107,21 @@ function parseDateTimeMs(value, endOfDayIfDateOnly = false) {
   const dateOnlyMatch = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (dateOnlyMatch) {
     const [, y, m, d] = dateOnlyMatch;
+    if (!isValidCalendarDate(Number(y), Number(m), Number(d))) return null;
     const dt = endOfDayIfDateOnly ? new Date(Number(y), Number(m) - 1, Number(d), 23, 59, 59, 999) : new Date(Number(y), Number(m) - 1, Number(d), 0, 0, 0, 0);
     return Number.isNaN(dt.getTime()) ? null : dt.getTime();
   }
   const localDtMatch = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/);
   if (localDtMatch) {
     const [, y, m, d, hh, mm, ss] = localDtMatch;
+    if (!isValidCalendarDate(Number(y), Number(m), Number(d))) return null;
+    if (Number(hh) > 23 || Number(mm) > 59 || Number(ss || 0) > 59) return null;
     const dt = new Date(Number(y), Number(m) - 1, Number(d), Number(hh), Number(mm), Number(ss || 0), 0);
     return Number.isNaN(dt.getTime()) ? null : dt.getTime();
   }
+  if (!ISO_TZ_RE.test(trimmed)) return null;
+  const timePart = trimmed.slice(11, 16);
+  if (Number(timePart.slice(0, 2)) > 23 || Number(timePart.slice(3, 5)) > 59) return null;
   const parsed = new Date(trimmed);
   return Number.isNaN(parsed.getTime()) ? null : parsed.getTime();
 }
@@ -121,7 +140,7 @@ function normalizeSettings(raw) {
     gridDivisions,
     precisionDecimals,
     tickIntervalMs,
-    autoMoveCompleted: Boolean(src.autoMoveCompleted),
+    autoMoveCompleted: normalizeBoolean(src.autoMoveCompleted, DEFAULT_SETTINGS.autoMoveCompleted),
     showSeconds: typeof src.showSeconds === "boolean" ? src.showSeconds : DEFAULT_SETTINGS.showSeconds,
     dashboardBgUrl: sanitizeImageUrl(src.dashboardBgUrl),
     defaultSort: VALID_SORTS.has(src.defaultSort) ? src.defaultSort : DEFAULT_SETTINGS.defaultSort,
@@ -135,6 +154,7 @@ function normalizeEvent(raw) {
   const nowIsoLocal = toLocalDateTimeInput(/* @__PURE__ */ new Date());
   const startMs = parseDateTimeMs(raw.startDate, false);
   const safeStartDate = startMs !== null ? raw.startDate.trim() : nowIsoLocal;
+  if (startMs !== null && endMs <= startMs) return null;
   const id = typeof raw.id === "string" && raw.id.trim() ? raw.id.trim() : generateUniqueId("evt");
   const name = typeof raw.name === "string" && raw.name.trim() ? raw.name.trim().slice(0, 120) : "Untitled Event";
   const context = typeof raw.context === "string" ? raw.context.slice(0, 2e3) : "";
@@ -142,8 +162,8 @@ function normalizeEvent(raw) {
   const color = sanitizeColor(raw.color, CARD_COLORS[0].value);
   const backdrop = VALID_BACKDROP_IDS.has(raw.backdrop) ? raw.backdrop : "none";
   const bgImageUrl = sanitizeImageUrl(raw.bgImageUrl);
-  const completed = Boolean(raw.completed);
-  const pinned = Boolean(raw.pinned);
+  const completed = normalizeBoolean(raw.completed, false);
+  const pinned = normalizeBoolean(raw.pinned, false);
   const createdAt = typeof raw.createdAt === "string" && raw.createdAt ? raw.createdAt : (/* @__PURE__ */ new Date()).toISOString();
   const completedAt = completed ? typeof raw.completedAt === "string" && raw.completedAt ? raw.completedAt : (/* @__PURE__ */ new Date()).toISOString() : null;
   return {
@@ -192,7 +212,8 @@ function toLocalDateTimeInput(date) {
 }
 
 // anp-12-time-progress-bar/lib/api/noteApi.js
-var inMemoryStateCache = null;
+var cachedState = null;
+var cachedSignature = null;
 var mutationQueue = Promise.resolve();
 function normalizePromptDueDate(dueDateRaw) {
   if (!dueDateRaw) return null;
@@ -214,21 +235,22 @@ function normalizePromptDueDate(dueDateRaw) {
   return /^\d{4}-\d{2}-\d{2}$/.test(trimmed) ? `${trimmed}T23:59` : trimmed;
 }
 async function loadTrackerState(app) {
-  if (inMemoryStateCache) {
-    return normalizeState(inMemoryStateCache);
+  const raw = app?.settings?.[SETTING_KEYS.TRACKER_DATA];
+  if (typeof raw === "string" && raw.trim().startsWith("{") && raw === cachedSignature && cachedState) {
+    return normalizeState(cachedState);
   }
-  try {
-    const raw = app?.settings?.[SETTING_KEYS.TRACKER_DATA];
-    if (typeof raw === "string" && raw.trim().startsWith("{")) {
+  if (typeof raw === "string" && raw.trim().startsWith("{")) {
+    try {
       const parsed = JSON.parse(raw);
-      inMemoryStateCache = normalizeState(parsed);
-      return inMemoryStateCache;
+      cachedState = normalizeState(parsed);
+      cachedSignature = raw;
+      return normalizeState(cachedState);
+    } catch (err) {
+      console.warn("[TimeTracker] Failed to parse stored settings state, initializing fresh:", err);
     }
-  } catch (err) {
-    console.warn("[TimeTracker] Failed to parse stored settings state, initializing fresh:", err);
   }
   const initial = normalizeState(DEFAULT_STATE);
-  inMemoryStateCache = initial;
+  cachedState = initial;
   if (typeof app?.setSetting === "function") {
     try {
       const serialized = JSON.stringify(initial);
@@ -236,6 +258,7 @@ async function loadTrackerState(app) {
         app.settings[SETTING_KEYS.TRACKER_DATA] = serialized;
       }
       await app.setSetting(SETTING_KEYS.TRACKER_DATA, serialized);
+      cachedSignature = serialized;
     } catch (err) {
       console.warn("[TimeTracker] Could not initialize tracker setting:", err);
     }
@@ -244,15 +267,7 @@ async function loadTrackerState(app) {
 }
 async function saveTrackerState(app, rawState) {
   const normalized = normalizeState(rawState);
-  inMemoryStateCache = normalized;
   const serialized = JSON.stringify(normalized);
-  if (app?.settings && typeof app.settings === "object") {
-    try {
-      app.settings[SETTING_KEYS.TRACKER_DATA] = serialized;
-    } catch (err) {
-      console.warn("[TimeTracker] Could not mirror state onto app.settings:", err);
-    }
-  }
   const runSave = async () => {
     if (typeof app?.setSetting === "function") {
       try {
@@ -260,6 +275,15 @@ async function saveTrackerState(app, rawState) {
       } catch (err) {
         console.error("[TimeTracker] Failed to persist state via app.setSetting:", err);
         throw err;
+      }
+    }
+    cachedState = normalized;
+    cachedSignature = serialized;
+    if (app?.settings && typeof app.settings === "object") {
+      try {
+        app.settings[SETTING_KEYS.TRACKER_DATA] = serialized;
+      } catch (err) {
+        console.warn("[TimeTracker] Could not mirror state onto app.settings:", err);
       }
     }
     return normalized;
@@ -273,10 +297,10 @@ async function openSidebarView(app) {
     if (typeof app.openSidebarEmbed === "function") {
       let opened = false;
       try {
-        opened = await app.openSidebarEmbed(
-          { id: SIDEBAR_EMBED_ID, aspectRatio: SIDEBAR_ASPECT_RATIO },
-          { mode: "sidebar" }
-        );
+        opened = await app.openSidebarEmbed({
+          id: SIDEBAR_EMBED_ID,
+          aspectRatio: SIDEBAR_ASPECT_RATIO
+        });
       } catch (optionsErr) {
         console.warn("[TimeTracker] openSidebarEmbed options call failed, using numeric fallback:", optionsErr);
         opened = await app.openSidebarEmbed(SIDEBAR_ASPECT_RATIO, "sidebar");
@@ -300,7 +324,7 @@ async function openFullscreenView(app) {
   if (!app) return;
   try {
     if (typeof app.openEmbed === "function") {
-      await app.openEmbed({ mode: "fullscreen" });
+      await app.openEmbed();
     }
     if (app.context?.pluginUUID && typeof app.navigate === "function") {
       await app.navigate(`${AMPLENOTE_PLUGIN_URL}${app.context.pluginUUID}`);
@@ -332,10 +356,19 @@ async function promptQuickEvent(app) {
       }
       return null;
     }
+    const startDateStr = toLocalDateTimeInput(/* @__PURE__ */ new Date());
+    const startMs = parseDateTimeMs(startDateStr, false);
+    const endMs = parseDateTimeMs(endDateStr, true);
+    if (startMs !== null && endMs !== null && endMs <= startMs) {
+      if (typeof app.alert === "function") {
+        await app.alert("The Due Date must be in the future.");
+      }
+      return null;
+    }
     const event = normalizeEvent({
       id: generateUniqueId("evt"),
       name: String(name).trim(),
-      startDate: toLocalDateTimeInput(/* @__PURE__ */ new Date()),
+      startDate: startDateStr,
       endDate: endDateStr,
       context: context ? String(context) : "",
       category: category ? String(category).trim() : "",
@@ -657,14 +690,16 @@ body.has-custom-bg .app-backdrop-overlay {
 
 .brand-title-row {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 8px;
+  line-height: 1;
 }
 
 .brand-title {
   margin: 0;
   font-size: 15px;
   font-weight: 750;
+  line-height: 1;
   letter-spacing: -0.02em;
   display: inline-flex;
   align-items: center;
@@ -681,6 +716,7 @@ body.has-custom-bg .app-backdrop-overlay {
   font-feature-settings: "tnum";
   font-weight: 700;
   font-size: 13px;
+  line-height: 1;
   color: var(--accent-primary);
 }
 
@@ -1366,13 +1402,18 @@ body.has-custom-bg .app-backdrop-overlay {
 
 .events-grid.compact-mode .cd-tile {
   flex-direction: row;
-  align-items: baseline;
-  gap: 3px;
+  align-items: center;
+  gap: 4px;
   padding: 2px 7px;
 }
 
 .events-grid.compact-mode .cd-num {
   font-size: 12.5px;
+  line-height: 1;
+}
+
+.events-grid.compact-mode .cd-unit {
+  line-height: 1;
 }
 
 .progress-meta-row {
@@ -1705,9 +1746,10 @@ function buildDashboardScript() {
   const CARD_COLORS = BOOT.cardColors || [];
   const VALID_BACKDROP_IDS = new Set((BOOT.backdropPresets || []).map((b) => b.id));
   const THEME_STORAGE_KEY = "anp_time_tracker_theme";
-  const STATE_CACHE_KEY = "anp_time_tracker_cache_v1";
+  const VALID_THEME_IDS = new Set(THEMES.map((t) => t.id));
   const MAX_IMPORT_BYTES = 512 * 1024;
   const MAX_IMPORT_EVENTS = 500;
+  const MAX_GRID_DIVISIONS = 20;
   const SVG_NS = "http://www.w3.org/2000/svg";
 
   const SVG_SPECS = {
@@ -1729,7 +1771,10 @@ function buildDashboardScript() {
   let tickTimer = null;
   let toastTimer = null;
   let syncTimer = null;
+  let searchTimer = null;
   let lastDateKey = "";
+  let modalEl = null;
+  let lastFocusedEl = null;
   let renderedCardRefs = [];
   let eventMap = new Map();
 
@@ -1812,23 +1857,98 @@ function buildDashboardScript() {
   function parseDateTimeMs(value, endOfDayIfDateOnly) {
     if (typeof value !== "string" || !value.trim()) return null;
     const t = value.trim();
+    const validDate = (y, m, d) => {
+      const probe = new Date(y, m - 1, d);
+      return probe.getFullYear() === y && probe.getMonth() === m - 1 && probe.getDate() === d;
+    };
     const dOnly = t.match(/^(\\d{4})-(\\d{2})-(\\d{2})$/);
     if (dOnly) {
+      const y = Number(dOnly[1]), m = Number(dOnly[2]), d = Number(dOnly[3]);
+      if (!validDate(y, m, d)) return null;
       const dt = endOfDayIfDateOnly
-        ? new Date(Number(dOnly[1]), Number(dOnly[2]) - 1, Number(dOnly[3]), 23, 59, 59, 999)
-        : new Date(Number(dOnly[1]), Number(dOnly[2]) - 1, Number(dOnly[3]), 0, 0, 0, 0);
+        ? new Date(y, m - 1, d, 23, 59, 59, 999)
+        : new Date(y, m - 1, d, 0, 0, 0, 0);
       return Number.isNaN(dt.getTime()) ? null : dt.getTime();
     }
     const dtMatch = t.match(/^(\\d{4})-(\\d{2})-(\\d{2})T(\\d{2}):(\\d{2})(?::(\\d{2}))?$/);
     if (dtMatch) {
-      const dt = new Date(
-        Number(dtMatch[1]), Number(dtMatch[2]) - 1, Number(dtMatch[3]),
-        Number(dtMatch[4]), Number(dtMatch[5]), Number(dtMatch[6] || 0), 0
-      );
+      const y = Number(dtMatch[1]), m = Number(dtMatch[2]), d = Number(dtMatch[3]);
+      if (!validDate(y, m, d)) return null;
+      if (Number(dtMatch[4]) > 23 || Number(dtMatch[5]) > 59 || Number(dtMatch[6] || 0) > 59) return null;
+      const dt = new Date(y, m - 1, d, Number(dtMatch[4]), Number(dtMatch[5]), Number(dtMatch[6] || 0), 0);
       return Number.isNaN(dt.getTime()) ? null : dt.getTime();
     }
+    if (!/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(?::\\d{2}(?:\\.\\d{1,3})?)?(?:Z|[+-]\\d{2}:\\d{2})$/i.test(t)) return null;
+    if (Number(t.slice(11, 13)) > 23 || Number(t.slice(14, 16)) > 59) return null;
     const parsed = new Date(t);
     return Number.isNaN(parsed.getTime()) ? null : parsed.getTime();
+  }
+
+  function coerceBoolean(value, fallback) {
+    if (typeof value === "boolean") return value;
+    if (value === "true") return true;
+    if (value === "false") return false;
+    return fallback;
+  }
+
+  function normalizeTime(value, fallback) {
+    return typeof value === "string" && /^([01]\\d|2[0-3]):([0-5]\\d)$/.test(value.trim())
+      ? value.trim()
+      : fallback;
+  }
+
+  function clampInteger(value, allowed, fallback) {
+    const n = Number(value);
+    return allowed.includes(n) ? n : fallback;
+  }
+
+  function sanitizeSettings(raw) {
+    const src = raw && typeof raw === "object" ? raw : {};
+    return {
+      dayStart: normalizeTime(src.dayStart, state.settings.dayStart),
+      dayEnd: normalizeTime(src.dayEnd, state.settings.dayEnd),
+      dayLabel: typeof src.dayLabel === "string" && src.dayLabel.trim()
+        ? src.dayLabel.trim().slice(0, 80)
+        : state.settings.dayLabel,
+      showTodayBar: coerceBoolean(src.showTodayBar, state.settings.showTodayBar),
+      theme: VALID_THEME_IDS.has(src.theme) ? src.theme : state.settings.theme,
+      animationsEnabled: coerceBoolean(src.animationsEnabled, state.settings.animationsEnabled),
+      gridDivisions: clampInteger(src.gridDivisions, [0, 2, 4, 5, 10], state.settings.gridDivisions),
+      precisionDecimals: clampInteger(src.precisionDecimals, [0, 1, 2], state.settings.precisionDecimals),
+      tickIntervalMs: clampInteger(src.tickIntervalMs, [1000, 5000, 60000], state.settings.tickIntervalMs),
+      autoMoveCompleted: coerceBoolean(src.autoMoveCompleted, state.settings.autoMoveCompleted),
+      showSeconds: coerceBoolean(src.showSeconds, state.settings.showSeconds),
+      dashboardBgUrl: sanitizeUrl(src.dashboardBgUrl || ""),
+      defaultSort: ["soonest", "progressDesc", "progressAsc", "name", "newest"].includes(src.defaultSort)
+        ? src.defaultSort
+        : state.settings.defaultSort,
+      viewMode: src.viewMode === "compact" ? "compact" : "grid"
+    };
+  }
+
+  function sanitizeImportedEvent(item) {
+    if (!item || typeof item !== "object") return null;
+    const endMs = parseDateTimeMs(item.endDate, true);
+    if (endMs === null) return null;
+    const startMs = parseDateTimeMs(item.startDate, false);
+    if (startMs !== null && endMs <= startMs) return null;
+    return {
+      id: typeof item.id === "string" && item.id.trim() ? item.id.trim() : genId("evt"),
+      name: typeof item.name === "string" && item.name.trim() ? item.name.trim().slice(0, 120) : "Untitled Event",
+      startDate: startMs !== null ? item.startDate.trim() : toLocalInput(new Date()),
+      endDate: item.endDate.trim(),
+      context: typeof item.context === "string" ? item.context.slice(0, 2000) : "",
+      category: typeof item.category === "string" ? item.category.trim().slice(0, 40) : "",
+      color: sanitizeColor(item.color),
+      backdrop: VALID_BACKDROP_IDS.has(item.backdrop) ? item.backdrop : "none",
+      bgImageUrl: sanitizeUrl(item.bgImageUrl),
+      completed: coerceBoolean(item.completed, false),
+      pinned: coerceBoolean(item.pinned, false),
+      createdAt: typeof item.createdAt === "string" && item.createdAt ? item.createdAt : new Date().toISOString(),
+      completedAt: coerceBoolean(item.completed, false)
+        ? (typeof item.completedAt === "string" && item.completedAt ? item.completedAt : new Date().toISOString())
+        : null
+    };
   }
 
   function formatDisplayDate(ms) {
@@ -1859,30 +1979,40 @@ function buildDashboardScript() {
     return pad2(p.hours) + "h " + pad2(p.minutes) + "m " + pad2(p.seconds) + "s";
   }
 
-  function computeWindow(now, dayStart, dayEnd) {
-    const [sh, sm] = (dayStart || "00:00").split(":").map(Number);
-    const [eh, em] = (dayEnd || "23:59").split(":").map(Number);
-    const start = new Date(now.getFullYear(), now.getMonth(), now.getDate(), sh || 0, sm || 0, 0, 0);
-    let end = new Date(now.getFullYear(), now.getMonth(), now.getDate(), eh ?? 23, em ?? 59, 59, 999);
-    if (end.getTime() <= start.getTime()) {
-      end = new Date(end.getTime() + 86400000);
-      if (now.getTime() < start.getTime()) {
-        start.setTime(start.getTime() - 86400000);
-        end.setTime(end.getTime() - 86400000);
-      }
+  function resolveWindowBounds(now, dayStart, dayEnd) {
+    const [sh, sm] = normalizeTime(dayStart, "00:00").split(":").map(Number);
+    const [eh, em] = normalizeTime(dayEnd, "23:59").split(":").map(Number);
+    const nowMs = now.getTime();
+    const DAY_MS = 86400000;
+
+    const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), sh, sm, 0, 0);
+    let endToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), eh, em, 59, 999);
+    if (eh * 60 + em <= sh * 60 + sm) {
+      endToday = new Date(endToday.getTime() + DAY_MS);
     }
-    const total = Math.max(1, end.getTime() - start.getTime());
+
+    const tonight = { startMs: startToday.getTime(), endMs: endToday.getTime() };
+    const lastNight = { startMs: startToday.getTime() - DAY_MS, endMs: endToday.getTime() - DAY_MS };
+
+    if (nowMs >= tonight.startMs && nowMs < tonight.endMs) return tonight;
+    if (nowMs >= lastNight.startMs && nowMs < lastNight.endMs) return lastNight;
+    return tonight;
+  }
+
+  function computeWindow(now, dayStart, dayEnd) {
+    const bounds = resolveWindowBounds(now, dayStart, dayEnd);
+    const total = Math.max(1, bounds.endMs - bounds.startMs);
     const nowMs = now.getTime();
     let status = "active";
-    let targetMs = end.getTime() - nowMs;
-    if (nowMs < start.getTime()) {
+    let targetMs = bounds.endMs - nowMs;
+    if (nowMs < bounds.startMs) {
       status = "upcoming";
-      targetMs = start.getTime() - nowMs;
-    } else if (nowMs >= end.getTime()) {
+      targetMs = bounds.startMs - nowMs;
+    } else if (nowMs >= bounds.endMs) {
       status = "ended";
       targetMs = 0;
     }
-    const pct = Math.max(0, Math.min(100, ((nowMs - start.getTime()) / total) * 100));
+    const pct = Math.max(0, Math.min(100, ((nowMs - bounds.startMs) / total) * 100));
     return { status, pct, targetMs, parts: formatParts(targetMs) };
   }
 
@@ -1896,7 +2026,7 @@ function buildDashboardScript() {
     if (evt.completed) {
       status = "completed";
       pct = 100;
-      deltaMs = Math.max(0, endMs - nowMs);
+      deltaMs = 0;
     } else if (nowMs < startMs) {
       status = "upcoming";
       pct = 0;
@@ -1925,20 +2055,25 @@ function buildDashboardScript() {
   function persistState(immediate) {
     rebuildEventMap();
     try {
-      localStorage.setItem(STATE_CACHE_KEY, JSON.stringify(state));
       if (state.settings?.theme) {
         localStorage.setItem(THEME_STORAGE_KEY, state.settings.theme);
       }
     } catch (err) {
-      console.warn("[TimeTracker] Could not cache state in localStorage:", err);
+      console.warn("[TimeTracker] Could not cache theme in localStorage:", err);
     }
 
     const send = () => {
       if (typeof window.callAmplenotePlugin !== "function") return;
-      window.callAmplenotePlugin("saveState", state).catch((err) => {
-        console.warn("[TimeTracker] Host saveState failed:", err);
-        showToast("Warning: could not sync changes to Amplenote settings");
-      });
+      window.callAmplenotePlugin("saveState", state)
+        .then((res) => {
+          if (res && res.ok === false) {
+            throw new Error(res.error || "Host rejected saveState");
+          }
+        })
+        .catch((err) => {
+          console.warn("[TimeTracker] Host saveState failed:", err);
+          showToast("Warning: could not sync changes to Amplenote settings");
+        });
     };
 
     clearTimeout(syncTimer);
@@ -1949,8 +2084,25 @@ function buildDashboardScript() {
     }
   }
 
+  function refreshFromHost() {
+    if (typeof window.callAmplenotePlugin !== "function" || syncTimer) return;
+    window.callAmplenotePlugin("loadState").then((res) => {
+      if (!res || res.ok === false || !res.state || !Array.isArray(res.state.events)) return;
+      const incoming = JSON.stringify(res.state);
+      if (incoming === JSON.stringify(state)) return;
+      state = res.state;
+      applyTheme(state.settings?.theme || "midnight", false);
+      applyVisualSettings();
+      updateCategoryControls();
+      renderEvents();
+      startTickLoop();
+    }).catch((err) => {
+      console.warn("[TimeTracker] Host loadState failed:", err);
+    });
+  }
+
   function createGridTickNodes(divisions) {
-    const n = Number(divisions) || 0;
+    const n = Math.min(MAX_GRID_DIVISIONS, Math.max(0, Number(divisions) || 0));
     const nodes = [];
     if (n <= 1) return nodes;
     for (let i = 1; i < n; i++) {
@@ -1961,7 +2113,7 @@ function buildDashboardScript() {
   }
 
   function createScaleLabelNodes(divisions) {
-    const n = Number(divisions) || 0;
+    const n = Math.min(MAX_GRID_DIVISIONS, Math.max(0, Number(divisions) || 0));
     const nodes = [];
     if (n <= 1) return nodes;
     for (let i = 0; i <= n; i++) {
@@ -2278,7 +2430,7 @@ function buildDashboardScript() {
     }
 
     const opts = {
-      decimals: Number(state.settings.precisionDecimals ?? 2),
+      decimals: Math.max(0, Math.min(2, Number(state.settings.precisionDecimals) || 0)),
       gridDivisions: state.settings.gridDivisions,
       showSeconds: state.settings.showSeconds !== false
     };
@@ -2301,7 +2453,7 @@ function buildDashboardScript() {
     const now = explicitNowMs ? new Date(explicitNowMs) : new Date();
     const nowMs = now.getTime();
     const s = state.settings;
-    const decimals = Number(s.precisionDecimals ?? 2);
+    const decimals = Math.max(0, Math.min(2, Number(s.precisionDecimals) || 0));
 
     const clockEl = $("live-clock");
     if (clockEl) clockEl.textContent = pad2(now.getHours()) + ":" + pad2(now.getMinutes()) + ":" + pad2(now.getSeconds());
@@ -2399,6 +2551,28 @@ function buildDashboardScript() {
     preview.style.backgroundImage = bgUrl ? 'url("' + bgUrl + '")' : "";
   }
 
+  function openModal(modalId, focusId) {
+    const modal = $(modalId);
+    if (!modal) return;
+    if (!modalEl || !modalEl.contains(document.activeElement)) {
+      lastFocusedEl = document.activeElement;
+    }
+    modalEl = modal;
+    modal.classList.add("open");
+    const target = focusId ? $(focusId) : modal.querySelector("input, textarea, select, button");
+    if (target) target.focus();
+  }
+
+  function closeModal(modalId) {
+    const modal = $(modalId);
+    if (modal) modal.classList.remove("open");
+    if (modalEl === modal) modalEl = null;
+    if (lastFocusedEl && lastFocusedEl.isConnected) {
+      lastFocusedEl.focus();
+      lastFocusedEl = null;
+    }
+  }
+
   function openEventModal(evt) {
     const isEdit = Boolean(evt);
     $("event-modal-title").textContent = isEdit ? "Edit Event" : "Add Tracked Event";
@@ -2420,12 +2594,11 @@ function buildDashboardScript() {
     setActiveColorSwatch(chosenColor);
     updateBackdropPreview();
 
-    $("event-modal").classList.add("open");
-    $("evt-name").focus();
+    openModal("event-modal", "evt-name");
   }
 
   function closeEventModal() {
-    $("event-modal").classList.remove("open");
+    closeModal("event-modal");
   }
 
   function openSettingsModal() {
@@ -2442,11 +2615,11 @@ function buildDashboardScript() {
     $("set-show-seconds").checked = s.showSeconds !== false;
     $("set-animations").checked = s.animationsEnabled !== false;
     $("set-auto-complete").checked = Boolean(s.autoMoveCompleted);
-    $("settings-modal").classList.add("open");
+    openModal("settings-modal", "set-day-label");
   }
 
   function closeSettingsModal() {
-    $("settings-modal").classList.remove("open");
+    closeModal("settings-modal");
   }
 
   function buildPresetEvent(presetKey) {
@@ -2723,21 +2896,21 @@ function buildDashboardScript() {
         return;
       }
 
-      state.settings = {
+      state.settings = sanitizeSettings({
         ...state.settings,
         dayLabel: $("set-day-label").value.trim() || "Today's Time Window",
         dayStart: $("set-day-start").value || "00:00",
         dayEnd: $("set-day-end").value || "23:59",
         theme: $("set-theme").value,
-        gridDivisions: Number($("set-grid-div").value),
-        precisionDecimals: Number($("set-precision").value),
-        tickIntervalMs: Number($("set-tick").value),
+        gridDivisions: $("set-grid-div").value,
+        precisionDecimals: $("set-precision").value,
+        tickIntervalMs: $("set-tick").value,
         dashboardBgUrl: safeDashBg,
         showTodayBar: $("set-show-today").checked,
         showSeconds: $("set-show-seconds").checked,
         animationsEnabled: $("set-animations").checked,
         autoMoveCompleted: $("set-auto-complete").checked
-      };
+      });
 
       closeSettingsModal();
       applyTheme(state.settings.theme, false);
@@ -2774,27 +2947,24 @@ function buildDashboardScript() {
           showToast("Invalid backup JSON format");
           return;
         }
-        const importedEvents = parsed.events
-          .slice(0, MAX_IMPORT_EVENTS)
-          .filter((item) => item && typeof item === "object" && parseDateTimeMs(item.endDate, true) !== null)
-          .map((item) => ({
-            id: typeof item.id === "string" && item.id.trim() ? item.id.trim() : genId("evt"),
-            name: typeof item.name === "string" && item.name.trim() ? item.name.trim().slice(0, 120) : "Untitled Event",
-            startDate: parseDateTimeMs(item.startDate, false) !== null ? item.startDate.trim() : toLocalInput(new Date()),
-            endDate: item.endDate.trim(),
-            context: typeof item.context === "string" ? item.context.slice(0, 2000) : "",
-            category: typeof item.category === "string" ? item.category.trim().slice(0, 40) : "",
-            color: sanitizeColor(item.color),
-            backdrop: VALID_BACKDROP_IDS.has(item.backdrop) ? item.backdrop : "none",
-            bgImageUrl: sanitizeUrl(item.bgImageUrl),
-            completed: Boolean(item.completed),
-            pinned: Boolean(item.pinned),
-            createdAt: typeof item.createdAt === "string" && item.createdAt ? item.createdAt : new Date().toISOString(),
-            completedAt: item.completed ? (typeof item.completedAt === "string" && item.completedAt ? item.completedAt : new Date().toISOString()) : null
-          }));
+        const sanitized = parsed.events
+          .map((item) => sanitizeImportedEvent(item))
+          .filter(Boolean);
+        const seenIds = new Set();
+        const importedEvents = sanitized
+          .filter((evt) => {
+            if (seenIds.has(evt.id)) return false;
+            seenIds.add(evt.id);
+            return true;
+          })
+          .slice(0, MAX_IMPORT_EVENTS);
+        if (typeof window.confirm === "function"
+          && !window.confirm("Replace all current events with " + importedEvents.length + " imported event(s)?")) {
+          return;
+        }
         state = {
           version: 1,
-          settings: { ...state.settings, ...(parsed.settings && typeof parsed.settings === "object" ? parsed.settings : {}) },
+          settings: sanitizeSettings(parsed.settings),
           events: importedEvents
         };
         applyTheme(state.settings.theme, false);
@@ -2823,7 +2993,8 @@ function buildDashboardScript() {
 
     $("search-input").addEventListener("input", (e) => {
       searchQuery = e.target.value;
-      renderEvents();
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(renderEvents, 120);
     });
 
     $("category-filter").addEventListener("change", (e) => {
@@ -2954,15 +3125,38 @@ function buildDashboardScript() {
 
     window.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
-        closeEventModal();
-        closeSettingsModal();
-        $("preset-menu").classList.remove("open");
-        $("btn-presets").setAttribute("aria-expanded", "false");
+        const openModalEl = document.querySelector(".modal-backdrop.open");
+        if (openModalEl) {
+          closeModal(openModalEl.id);
+        } else {
+          $("preset-menu").classList.remove("open");
+          $("btn-presets").setAttribute("aria-expanded", "false");
+        }
         document.querySelectorAll(".info-popover-wrap.pinned").forEach((w) => w.classList.remove("pinned"));
         return;
       }
+
+      if (e.key === "Tab" && modalEl) {
+        const focusables = Array.from(
+          modalEl.querySelectorAll("button, input, select, textarea, a[href], [tabindex]:not([tabindex='-1'])")
+        ).filter((el) => !el.disabled && el.offsetParent !== null);
+        if (focusables.length > 0) {
+          const first = focusables[0];
+          const last = focusables[focusables.length - 1];
+          if (e.shiftKey && document.activeElement === first) {
+            e.preventDefault();
+            last.focus();
+          } else if (!e.shiftKey && document.activeElement === last) {
+            e.preventDefault();
+            first.focus();
+          }
+        }
+        return;
+      }
+
       const tag = document.activeElement?.tagName;
       if (["INPUT", "TEXTAREA", "SELECT"].includes(tag)) return;
+      if (modalEl) return;
       if (e.key === "t" || e.key === "T") {
         cycleTheme();
       }
@@ -2985,6 +3179,11 @@ function buildDashboardScript() {
   bindEvents();
   renderEvents();
   startTickLoop();
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") refreshFromHost();
+  });
+  window.addEventListener("focus", refreshFromHost);
 })();
   `;
 }
@@ -3011,7 +3210,8 @@ function buildDashboardHtml(initialState) {
     cardColors: CARD_COLORS,
     backdropPresets: BACKDROP_PRESETS
   });
-  const theme = initialState?.settings?.theme || "midnight";
+  const requestedTheme = initialState?.settings?.theme;
+  const theme = THEMES.some((t) => t.id === requestedTheme) ? requestedTheme : "midnight";
   const animAttr = initialState?.settings?.animationsEnabled === false ? "off" : "on";
   const colorSwatchesHtml = CARD_COLORS.map(
     (c) => `<button type="button" class="swatch-btn" data-color="${c.value}" title="${c.label}" aria-label="Color ${c.label}" style="background:${c.value}"></button>`
@@ -3090,9 +3290,9 @@ function buildDashboardHtml(initialState) {
 
       <section class="toolbar" aria-label="Filter and view controls">
         <div class="tab-group" role="tablist">
-          <button type="button" class="tab-btn active" data-tab="active" role="tab" aria-selected="true">Active <span class="tab-count" id="tab-count-active">0</span></button>
-          <button type="button" class="tab-btn" data-tab="completed" role="tab" aria-selected="false">Done <span class="tab-count" id="tab-count-completed">0</span></button>
-          <button type="button" class="tab-btn" data-tab="all" role="tab" aria-selected="false">All <span class="tab-count" id="tab-count-all">0</span></button>
+          <button type="button" class="tab-btn active" data-tab="active" role="tab" aria-selected="true" aria-controls="events-container">Active <span class="tab-count" id="tab-count-active">0</span></button>
+          <button type="button" class="tab-btn" data-tab="completed" role="tab" aria-selected="false" aria-controls="events-container">Done <span class="tab-count" id="tab-count-completed">0</span></button>
+          <button type="button" class="tab-btn" data-tab="all" role="tab" aria-selected="false" aria-controls="events-container">All <span class="tab-count" id="tab-count-all">0</span></button>
         </div>
 
         <div class="filter-group">
@@ -3112,7 +3312,7 @@ function buildDashboardHtml(initialState) {
         </div>
       </section>
 
-      <main id="events-container"></main>
+      <main id="events-container" role="tabpanel"></main>
     </div>
   </div>
 </div>
