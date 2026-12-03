@@ -1,3 +1,9 @@
+/**
+ * Time & Goals Progress Tracker (`anp-12-time-progress-bar`)
+ * Amplenote plugin providing a live daily tracking-window progress bar and
+ * Windows-style event countdown dashboard across sidebar and fullscreen embeds.
+ * Persists all events and settings strictly in `app.settings` without creating data notes.
+ */
 import {
   loadTrackerState,
   openFullscreenView,
@@ -15,6 +21,11 @@ const ERROR_STYLES = {
   fontFamily: "sans-serif",
 };
 
+/**
+ * Escapes HTML special characters for safe error fallback rendering.
+ * @param {unknown} value - Error message or object to serialize safely.
+ * @returns {string} HTML-escaped text string.
+ */
 function escapeErrorText(value) {
   return String(value ?? "Unknown error")
     .replace(/&/g, "&amp;")
@@ -24,14 +35,29 @@ function escapeErrorText(value) {
 
 const plugin = {
   appOption: {
+    /**
+     * Opens the Time & Goals Tracker in the Amplenote Peek Viewer sidebar.
+     * @param {object} app - Amplenote App interface.
+     * @returns {Promise<void>} Resolves once the sidebar embed request completes.
+     */
     "Open Sidebar Tracker": async function (app) {
       await openSidebarView(app);
     },
 
+    /**
+     * Opens the Time & Goals Tracker as a dedicated fullscreen embed workspace tab.
+     * @param {object} app - Amplenote App interface.
+     * @returns {Promise<void>} Resolves once navigation completes.
+     */
     "Open Fullscreen Tracker": async function (app) {
       await openFullscreenView(app);
     },
 
+    /**
+     * Launches Amplenote's native prompter to quickly create a tracked event.
+     * @param {object} app - Amplenote App interface.
+     * @returns {Promise<void>} Resolves after saving and alerting the user.
+     */
     "Quick Add Event": async function (app) {
       try {
         const added = await promptQuickEvent(app);
@@ -44,6 +70,11 @@ const plugin = {
     },
   },
 
+  /**
+   * Renders the self-contained interactive HTML dashboard for sidebar and fullscreen embeds.
+   * @param {object} app - Amplenote App interface.
+   * @returns {Promise<string>} Complete HTML document string (or styled error fallback).
+   */
   async renderEmbed(app) {
     try {
       const state = await loadTrackerState(app);
@@ -62,6 +93,13 @@ const plugin = {
     }
   },
 
+  /**
+   * Handles RPC calls from the embedded dashboard iframe (`saveState`, `loadState`, `promptAddEvent`).
+   * @param {object} app - Amplenote App interface.
+   * @param {string} action - Requested embed RPC action name.
+   * @param {unknown} payload - Action-specific payload (e.g., full tracker state for `saveState`).
+   * @returns {Promise<{ok: boolean, state?: object, event?: object, error?: string}>} Standardized RPC result envelope.
+   */
   async onEmbedCall(app, action, payload) {
     try {
       switch (action) {

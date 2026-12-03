@@ -814,6 +814,12 @@ body.has-custom-bg .app-backdrop-overlay {
   border-color: var(--border-color);
 }
 
+.btn.is-active {
+  color: var(--accent-primary);
+  border-color: var(--border-strong);
+  background: var(--bg-elevated);
+}
+
 .btn-danger {
   color: var(--danger);
 }
@@ -1036,6 +1042,7 @@ body.has-custom-bg .app-backdrop-overlay {
 
 .filter-group {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 5px;
   flex: 1;
@@ -1056,10 +1063,15 @@ body.has-custom-bg .app-backdrop-overlay {
 
 .select-control {
   cursor: pointer;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .input-control:focus, .select-control:focus, .textarea-control:focus {
   border-color: var(--accent-primary);
+}
+
+.input-control:focus:not(:focus-visible), .select-control:focus:not(:focus-visible), .textarea-control:focus:not(:focus-visible) {
   outline: none;
 }
 
@@ -1293,6 +1305,21 @@ body.has-custom-bg .app-backdrop-overlay {
   background: var(--accent-primary);
   color: #0b0f19;
   border-color: transparent;
+}
+
+[data-theme="light"] .info-btn:hover,
+[data-theme="light"] .info-btn:focus-visible,
+[data-theme="light"] .info-popover-wrap.pinned .info-btn,
+[data-theme="sepia"] .info-btn:hover,
+[data-theme="sepia"] .info-btn:focus-visible,
+[data-theme="sepia"] .info-popover-wrap.pinned .info-btn,
+[data-theme="frost"] .info-btn:hover,
+[data-theme="frost"] .info-btn:focus-visible,
+[data-theme="frost"] .info-popover-wrap.pinned .info-btn,
+[data-theme="lavender"] .info-btn:hover,
+[data-theme="lavender"] .info-btn:focus-visible,
+[data-theme="lavender"] .info-popover-wrap.pinned .info-btn {
+  color: #ffffff;
 }
 
 .info-popover {
@@ -1570,6 +1597,7 @@ body.has-custom-bg .app-backdrop-overlay {
   border-radius: 999px;
   border: 2px solid transparent;
   cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.14s ease;
 }
 
 .swatch-btn.active {
@@ -1592,6 +1620,7 @@ body.has-custom-bg .app-backdrop-overlay {
   padding: 2px 8px;
   font-size: 11px;
   cursor: pointer;
+  transition: border-color 0.14s ease, color 0.14s ease;
 }
 
 .chip-btn:hover {
@@ -2292,6 +2321,7 @@ function buildDashboardScript() {
         className: "info-btn",
         "data-action": "toggle-info",
         "aria-label": "Show event context",
+        "aria-expanded": "false",
         title: "Hover or tap for context",
         textContent: "i"
       }),
@@ -2370,9 +2400,10 @@ function buildDashboardScript() {
                 "button",
                 {
                   type: "button",
-                  className: "btn btn-sm btn-ghost",
+                  className: "btn btn-sm btn-ghost" + (evt.pinned ? " is-active" : ""),
                   "data-action": "pin",
                   "aria-label": evt.pinned ? "Unpin event" : "Pin event",
+                  "aria-pressed": evt.pinned ? "true" : "false",
                   title: evt.pinned ? "Unpin" : "Pin to top"
                 },
                 [createSvgIcon("pin")]
@@ -2718,6 +2749,14 @@ function buildDashboardScript() {
     showToast("Added: " + evt.name);
   }
 
+  function closePinnedPopovers() {
+    document.querySelectorAll(".info-popover-wrap.pinned").forEach((w) => {
+      w.classList.remove("pinned");
+      const infoBtn = w.querySelector(".info-btn");
+      if (infoBtn) infoBtn.setAttribute("aria-expanded", "false");
+    });
+  }
+
   function updateTabButtons() {
     document.querySelectorAll(".tab-btn").forEach((btn) => {
       const isSelected = btn.getAttribute("data-tab") === activeTab;
@@ -2796,7 +2835,7 @@ function buildDashboardScript() {
         $("btn-presets").setAttribute("aria-expanded", "false");
       }
       if (!e.target.closest(".info-popover-wrap")) {
-        document.querySelectorAll(".info-popover-wrap.pinned").forEach((w) => w.classList.remove("pinned"));
+        closePinnedPopovers();
       }
     });
 
@@ -2983,11 +3022,26 @@ function buildDashboardScript() {
       }
     });
 
-    document.querySelectorAll(".tab-btn").forEach((btn) => {
+    const tabBtns = Array.from(document.querySelectorAll(".tab-btn"));
+    tabBtns.forEach((btn, i) => {
       btn.addEventListener("click", () => {
         activeTab = btn.getAttribute("data-tab") || "active";
         updateTabButtons();
         renderEvents();
+      });
+      btn.addEventListener("keydown", (e) => {
+        let nextIdx = -1;
+        if (e.key === "ArrowRight") nextIdx = (i + 1) % tabBtns.length;
+        else if (e.key === "ArrowLeft") nextIdx = (i - 1 + tabBtns.length) % tabBtns.length;
+        else if (e.key === "Home") nextIdx = 0;
+        else if (e.key === "End") nextIdx = tabBtns.length - 1;
+        if (nextIdx < 0) return;
+        e.preventDefault();
+        const nextBtn = tabBtns[nextIdx];
+        activeTab = nextBtn.getAttribute("data-tab") || "active";
+        updateTabButtons();
+        renderEvents();
+        nextBtn.focus();
       });
     });
 
@@ -3054,8 +3108,11 @@ function buildDashboardScript() {
       if (action === "toggle-info") {
         const wrap = btn.closest(".info-popover-wrap");
         const wasPinned = wrap.classList.contains("pinned");
-        document.querySelectorAll(".info-popover-wrap.pinned").forEach((w) => w.classList.remove("pinned"));
-        if (!wasPinned) wrap.classList.add("pinned");
+        closePinnedPopovers();
+        if (!wasPinned) {
+          wrap.classList.add("pinned");
+          btn.setAttribute("aria-expanded", "true");
+        }
         return;
       }
 
@@ -3132,7 +3189,7 @@ function buildDashboardScript() {
           $("preset-menu").classList.remove("open");
           $("btn-presets").setAttribute("aria-expanded", "false");
         }
-        document.querySelectorAll(".info-popover-wrap.pinned").forEach((w) => w.classList.remove("pinned"));
+        closePinnedPopovers();
         return;
       }
 
@@ -3475,12 +3532,27 @@ function escapeErrorText(value) {
 }
 var plugin = {
   appOption: {
+    /**
+     * Opens the Time & Goals Tracker in the Amplenote Peek Viewer sidebar.
+     * @param {object} app - Amplenote App interface.
+     * @returns {Promise<void>} Resolves once the sidebar embed request completes.
+     */
     "Open Sidebar Tracker": async function(app) {
       await openSidebarView(app);
     },
+    /**
+     * Opens the Time & Goals Tracker as a dedicated fullscreen embed workspace tab.
+     * @param {object} app - Amplenote App interface.
+     * @returns {Promise<void>} Resolves once navigation completes.
+     */
     "Open Fullscreen Tracker": async function(app) {
       await openFullscreenView(app);
     },
+    /**
+     * Launches Amplenote's native prompter to quickly create a tracked event.
+     * @param {object} app - Amplenote App interface.
+     * @returns {Promise<void>} Resolves after saving and alerting the user.
+     */
     "Quick Add Event": async function(app) {
       try {
         const added = await promptQuickEvent(app);
@@ -3492,6 +3564,11 @@ var plugin = {
       }
     }
   },
+  /**
+   * Renders the self-contained interactive HTML dashboard for sidebar and fullscreen embeds.
+   * @param {object} app - Amplenote App interface.
+   * @returns {Promise<string>} Complete HTML document string (or styled error fallback).
+   */
   async renderEmbed(app) {
     try {
       const state = await loadTrackerState(app);
@@ -3509,6 +3586,13 @@ var plugin = {
       `.trim();
     }
   },
+  /**
+   * Handles RPC calls from the embedded dashboard iframe (`saveState`, `loadState`, `promptAddEvent`).
+   * @param {object} app - Amplenote App interface.
+   * @param {string} action - Requested embed RPC action name.
+   * @param {unknown} payload - Action-specific payload (e.g., full tracker state for `saveState`).
+   * @returns {Promise<{ok: boolean, state?: object, event?: object, error?: string}>} Standardized RPC result envelope.
+   */
   async onEmbedCall(app, action, payload) {
     try {
       switch (action) {

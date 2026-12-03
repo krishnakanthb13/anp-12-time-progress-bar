@@ -2,9 +2,18 @@
 
 > A lightweight, fully UI-driven Amplenote time tracker and Windows-style live event countdown dashboard with customizable daily tracking windows, grid progress lines, hoverable event context popovers, 8 light/dark themes, card backdrops, and zero hardcoded goals.
 
+- **Install from Amplenote Plugin Directory:** [Time & Goals Progress Tracker](https://www.amplenote.com/plugins/JQCyGhYkx3iGkm3Fwb25phT8)
+- **Video Walkthrough:** [Watch on YouTube](https://youtu.be/q26tYAgUpzY)
+
 ---
 
 ## Quick Start
+
+### Option 1: One-Click Install (Recommended)
+
+Install directly from the official Amplenote Plugin Directory: [Time & Goals Progress Tracker](https://www.amplenote.com/plugins/JQCyGhYkx3iGkm3Fwb25phT8).
+
+### Option 2: Manual Installation
 
 1. **Create a Plugin Note** in Amplenote (e.g., `Time & Goals Tracker`).
 2. **Add the Metadata Table** at the top of the note:
@@ -17,7 +26,7 @@
 | `setting` | `Time Progress Tracker Data [Do not Edit!]` |
 
 3. **Add a JavaScript Code Block** below the table (` ```javascript `) and paste the compiled bundle from [`./build/time-progress-bar.compiled.js`](./build/time-progress-bar.compiled.js).
-4. **Install & Launch**: Open Amplenote's **Jump to Note** (`Ctrl+O` / Quick Search) and run one of the global `appOption` commands:
+4. **Activate & Launch**: Enable the plugin note under **Account Settings → Plugins** (if not auto-enabled), then open Amplenote's **Jump to Note** (`Ctrl+O` / Quick Search) and run one of the global `appOption` commands:
    - **Open Sidebar Tracker** — opens in Peek Viewer (automatically falls back to fullscreen on mobile).
    - **Open Fullscreen Tracker** — opens as a dedicated full-screen workspace tab.
    - **Quick Add Event** — opens Amplenote's native prompter to add a new event from anywhere.
@@ -57,14 +66,24 @@ All settings are managed from the in-UI **Settings (`⚙️`)** modal—no code 
 
 ---
 
-## Development & Documentation
+## Technical Details & Documentation
 
-- **Bundle**: `node esbuild.js 12` → [`./build/time-progress-bar.compiled.js`](./build/time-progress-bar.compiled.js)
+- **Modular Structure**: Entry point [`./time-progress-bar.js`](./time-progress-bar.js) wires [`./lib/constants.js`](./lib/constants.js) (themes, swatches, presets, setting keys), [`./lib/core/progressMath.js`](./lib/core/progressMath.js) (pure window/event calculations & schema normalization), [`./lib/api/noteApi.js`](./lib/api/noteApi.js) (`app.settings` storage, view launchers, `app.prompt`), and [`./lib/ui/`](./lib/ui/index.js) (responsive CSS, escaped HTML shell, pure-DOM live tick controller).
+- **Bundle**: `node esbuild.js 12` bundles [`./time-progress-bar.js`](./time-progress-bar.js) via `esbuild` into the single-file Amplenote IIFE artifact [`./build/time-progress-bar.compiled.js`](./build/time-progress-bar.compiled.js).
 - **Test**: `npx jest "anp-12-time-progress-bar/test" --verbose` (with `NODE_OPTIONS=--experimental-vm-modules`)
 - **Lint & Format**: `npx eslint "anp-12-time-progress-bar/"` and `npx prettier --check "anp-12-time-progress-bar/time-progress-bar.js" "anp-12-time-progress-bar/lib/**/*.js"`
 - **Further Docs**:
+  - [Release Notes (v0.0.13)](./RELEASE_NOTES.md)
   - [Code Documentation](./CODE_DOCUMENTATION.md)
   - [Design Philosophy](./DESIGN_PHILOSOPHY.md)
   - [Security Audit](./SECURITY.md)
   - [Audit & Remediation Log](./ds.md)
   - [Test Report](./test/time-progress-bar.test.md)
+  - [YouTube Walkthrough Prep](./youtube/PREP.md)
+  - [Social Media Launch Drafts](./SOCIAL_MEDIA.md)
+
+---
+
+## License
+
+Released under the [GNU General Public License v3.0](./LICENSE) — Copyright (C) 2026 Krishna Kanth B.

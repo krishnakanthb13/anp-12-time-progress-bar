@@ -26,6 +26,8 @@ describe("UI & Template — Happy Path", () => {
     expect(DASHBOARD_STYLES).toContain("@media (min-width: 1024px)");
     expect(DASHBOARD_STYLES).toContain("@media (prefers-reduced-motion: reduce)");
     expect(DASHBOARD_STYLES).toContain(":focus-visible");
+    expect(DASHBOARD_STYLES).toContain('[data-theme="light"] .info-btn:hover');
+    expect(DASHBOARD_STYLES).toContain("flex-wrap: wrap;");
     expect(DASHBOARD_STYLES).toContain(".backdrop-aurora");
     expect(DASHBOARD_STYLES).toContain(".backdrop-cosmic");
   });
@@ -90,9 +92,26 @@ describe("UI Interactive DOM (JSDOM) — Happy Path & Regression", () => {
     // Regression: preset backdrops must NOT render .card-bg-scrim unless custom bgImageUrl is present
     expect(document.querySelector(".card-bg-scrim")).toBeNull();
 
-    // Toggle info popover on click (touch support)
-    document.querySelector('[data-action="toggle-info"]').click();
+    // Toggle info popover on click (touch support) and dismiss with Escape
+    const infoBtn = document.querySelector('[data-action="toggle-info"]');
+    infoBtn.click();
     expect(document.querySelector(".info-popover-wrap").classList.contains("pinned")).toBe(true);
+    expect(infoBtn.getAttribute("aria-expanded")).toBe("true");
+    window.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape" }));
+    expect(document.querySelector(".info-popover-wrap").classList.contains("pinned")).toBe(false);
+    expect(infoBtn.getAttribute("aria-expanded")).toBe("false");
+
+    // Pin toggles active state and aria-pressed
+    document.querySelector('[data-action="pin"]').click();
+    const pinBtn = document.querySelector('[data-action="pin"]');
+    expect(pinBtn.getAttribute("aria-pressed")).toBe("true");
+    expect(pinBtn.classList.contains("is-active")).toBe(true);
+
+    // ArrowRight roving keyboard navigation switches tabs
+    const activeTabBtn = document.querySelector('[data-tab="active"]');
+    activeTabBtn.dispatchEvent(new window.KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    expect(document.querySelector('[data-tab="completed"]').getAttribute("aria-selected")).toBe("true");
+    document.querySelector('[data-tab="active"]').click();
 
     // Move to Done tab
     document.querySelector('[data-action="complete"]').click();
