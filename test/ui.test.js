@@ -127,6 +127,34 @@ describe("UI Interactive DOM (JSDOM) — Happy Path & Regression", () => {
     document.getElementById("btn-view-mode").click();
     expect(document.getElementById("btn-view-mode").title).toContain("Grid");
   });
+
+  it("sanitizes imported settings and de-duplicates imported event IDs", async () => {
+    mountDashboard();
+    const badBackup = {
+      version: 1,
+      settings: { precisionDecimals: -1, gridDivisions: 1000000, dayStart: 123, autoMoveCompleted: "false" },
+      events: [
+        { id: "dup", name: "First", startDate: "2026-12-01T00:00", endDate: "2026-12-10T23:59" },
+        { id: "dup", name: "Second", startDate: "2026-12-02T00:00", endDate: "2026-12-11T23:59" },
+        { id: "bad", name: "Impossible", startDate: "2026-03-01T00:00", endDate: "2026-02-30" },
+      ],
+    };
+    const payload = JSON.stringify(badBackup);
+    const file = { name: "backup.json", size: payload.length, text: async () => payload };
+    const confirmSpy = jest.spyOn(window, "confirm").mockReturnValue(true);
+    const input = document.getElementById("import-file-input");
+    Object.defineProperty(input, "files", { value: [file], configurable: true });
+    input.dispatchEvent(new window.Event("change"));
+
+    await jest.runOnlyPendingTimersAsync();
+    confirmSpy.mockRestore();
+
+    expect(document.querySelectorAll(".event-card")).toHaveLength(1);
+    expect(document.querySelector(".card-name").textContent).toBe("First");
+    // gridDivisions was clamped back to the default (4 → 3 tick lines), not 1,000,000
+    expect(document.querySelectorAll("#today-grid .grid-tick")).toHaveLength(3);
+    expect(document.getElementById("today-pct").textContent).not.toBe("NaN%");
+  });
 });
 
 describe("UI Security — XSS Escaping Regression", () => {

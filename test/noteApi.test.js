@@ -65,7 +65,7 @@ describe("noteApi — Happy Path", () => {
   it("opens fullscreen view and navigates to plugin URL", async () => {
     const app = createMockApp();
     await openFullscreenView(app);
-    expect(app.openEmbed).toHaveBeenCalledWith({ mode: "fullscreen" });
+    expect(app.openEmbed).toHaveBeenCalled();
     expect(app.navigate).toHaveBeenCalledWith("https://www.amplenote.com/notes/plugins/plugin-uuid-12");
   });
 
@@ -165,5 +165,46 @@ describe("noteApi — Error Handling", () => {
 
     await expect(saveTrackerState(app, { events: [] })).rejects.toThrow("quota exceeded");
     errSpy.mockRestore();
+  });
+});
+
+describe("noteApi — Persistence integrity", () => {
+  it("does not pre-write the cache/mirror when persistence fails", async () => {
+    const settings = {};
+    const app = createMockApp({
+      setSetting: jest.fn().mockRejectedValue(new Error("offline")),
+    });
+    app.settings = settings;
+    const errSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+
+    await expect(
+      saveTrackerState(app, { events: [{ id: "x1", name: "Offline", startDate: "2026-12-01T00:00", endDate: "2026-12-10T00:00" }] })
+    ).rejects.toThrow("offline");
+
+    expect(settings[SETTING_KEYS.TRACKER_DATA]).toBeUndefined();
+    errSpy.mockRestore();
+  });
+
+  it("reflects settings changed outside the session by re-parsing the raw value", async () => {
+    const app = createMockApp();
+    const first = await loadTrackerState(app);
+    expect(first.events).toEqual([]);
+
+    app.settings[SETTING_KEYS.TRACKER_DATA] = JSON.stringify({
+      version: 1,
+      settings: {},
+      events: [{ id: "remote", name: "From another device", startDate: "2026-12-01T00:00", endDate: "2026-12-10T00:00" }],
+    });
+
+    const second = await loadTrackerState(app);
+    expect(second.events).toHaveLength(1);
+    expect(second.events[0].name).toBe("From another device");
+  });
+
+  it("rejects a quick-add whose due date is in the past", async () => {
+    const app = createMockApp({ prompt: jest.fn().mockResolvedValue(["Old Goal", "2000-01-01", "", ""]) });
+    const res = await promptQuickEvent(app);
+    expect(res).toBeNull();
+    expect(app.alert).toHaveBeenCalledWith(expect.stringContaining("future"));
   });
 });

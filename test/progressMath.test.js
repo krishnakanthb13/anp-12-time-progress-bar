@@ -2,6 +2,7 @@ import {
   computeEventMetrics,
   computeWindowProgress,
   formatCountdownParts,
+  normalizeBoolean,
   normalizeEvent,
   normalizeSettings,
   normalizeState,
@@ -102,6 +103,57 @@ describe("progressMath — Edge Cases", () => {
     const doneMetrics = computeEventMetrics(done, new Date(2026, 11, 5).getTime());
     expect(doneMetrics.status).toBe("completed");
     expect(doneMetrics.percent).toBe(100);
+    expect(doneMetrics.deltaMs).toBe(0);
+    expect(doneMetrics.parts).toEqual({ days: 0, hours: 0, minutes: 0, seconds: 0 });
+  });
+
+  it("reports the hours before an overnight window opens as upcoming", () => {
+    const eve = new Date(2026, 11, 3, 21, 0, 0, 0);
+    const res = computeWindowProgress(eve, "22:00", "06:00");
+    expect(res.status).toBe("upcoming");
+    expect(res.percent).toBe(0);
+    expect(res.parts.hours).toBe(1);
+  });
+
+  it("treats an equal start/end window as a full 24-hour day", () => {
+    const now = new Date(2026, 11, 3, 12, 0, 0, 0);
+    const res = computeWindowProgress(now, "00:00", "00:00");
+    expect(res.status).toBe("active");
+    expect(res.percent).toBeCloseTo(50, 0);
+  });
+
+  it("rejects impossible calendar dates", () => {
+    expect(parseDateTimeMs("2026-02-30", false)).toBeNull();
+    expect(parseDateTimeMs("2026-13-01", false)).toBeNull();
+    expect(parseDateTimeMs("2026-12-03T24:00", false)).toBeNull();
+    expect(parseDateTimeMs("2026-02-28", false)).not.toBeNull();
+  });
+
+  it("rejects reversed and zero-length event ranges", () => {
+    expect(normalizeEvent({ name: "Backwards", startDate: "2026-12-20T00:00", endDate: "2026-12-01T00:00" })).toBeNull();
+    expect(normalizeEvent({ name: "Same", startDate: "2026-12-01T00:00", endDate: "2026-12-01T00:00" })).toBeNull();
+  });
+
+  it("coerces boolean strings instead of flipping 'false' to true", () => {
+    expect(normalizeBoolean("false", true)).toBe(false);
+    expect(normalizeBoolean("true", false)).toBe(true);
+    expect(normalizeBoolean("yes", true)).toBe(true);
+    expect(normalizeBoolean(1, false)).toBe(false);
+    expect(normalizeBoolean(undefined, true)).toBe(true);
+
+    expect(normalizeSettings({ autoMoveCompleted: "false" }).autoMoveCompleted).toBe(false);
+    expect(normalizeSettings({ autoMoveCompleted: "true" }).autoMoveCompleted).toBe(true);
+    expect(normalizeSettings({ autoMoveCompleted: 1 }).autoMoveCompleted).toBe(false);
+
+    const evt = normalizeEvent({
+      name: "x",
+      startDate: "2026-12-01T00:00",
+      endDate: "2026-12-10T00:00",
+      completed: "false",
+      pinned: "true",
+    });
+    expect(evt.completed).toBe(false);
+    expect(evt.pinned).toBe(true);
   });
 
   it("clamps negative durations to zero in formatCountdownParts", () => {
