@@ -22,3 +22,12 @@ Peek Viewer panes (~360px wide) leave very little vertical room. Heavy multi-row
 
 ### 5. Defense-in-Depth DOM Construction
 Even in a sandboxed iframe, user-provided strings (`name`, `context`, `category`), custom colors, backdrop classes, image URLs, and imported JSON backups must never introduce XSS or CSS injection risks. All dynamic DOM elements are built purely via `document.createElement` + `textContent` (zero `.innerHTML`), URLs and hex colors are strictly validated, JSON imports are size- and schema-bounded, and all inline bootstrap payloads escape HTML delimiters (`\u003c`).
+
+### 6. Normalize at Every Boundary
+Data can enter the app from three places—the in-app form, the settings modal, and an imported JSON backup—and only the host round-trip was previously normalized. The client now mirrors the server with `sanitizeSettings()` / `sanitizeImportedEvent()` (allow-lists for themes, divisions, decimals, tick intervals; `HH:MM` and boolean coercion), and render-time code clamps again at the point of use (`MAX_GRID_DIVISIONS`, `toFixed` decimals) so a malformed value can never reach the DOM. Impossible calendar dates, reversed ranges, and duplicate IDs are rejected/deduplicated rather than silently rolling over. This is the same "trust nothing that crosses a boundary" stance applied to non-security inputs.
+
+### 7. Honest Time Math
+A tracker that claims "22:00 → 06:00" must agree with the clock. `resolveWindowBounds()` picks the concrete window instance (last night vs. tonight) from the current minute-of-day, so the evening before an overnight window reads `upcoming` instead of `ended`, and equal start/end is defined as a full 24-hour day rather than a one-minute sliver. Completed events freeze their countdown at zero instead of ticking toward a stale due date.
+
+### 8. Optical Alignment Over Mechanical Alignment
+The header clock sits beside an SVG-bearing `inline-flex` title; `align-items: baseline` then aligns the clock to the icon's synthesized baseline instead of the text, nudging it a pixel or two high. Rows that mix an icon/inline-flex with plain text use `align-items: center` with an explicit `line-height: 1`. The same correction applies to the compact countdown tile, where a 12.5px number and a 9px uppercase unit otherwise drift against a shared baseline.

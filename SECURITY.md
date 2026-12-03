@@ -1,6 +1,28 @@
 # Security Audit — time-progress-bar (Updated)
-**Date**: 2026-12-03
+**Date**: 2026-12-03 (post-audit remediation)
 **Auditor**: Agent
+
+## Remediation addendum — input normalization (2026-12-03)
+The `ds.md` audit found that the client-side JSON import merged `parsed.settings`
+raw, so a crafted/stale backup could inject out-of-range settings that reach the
+render/tick code before any host round-trip (`precisionDecimals: -1` → `toFixed`
+`RangeError`, `gridDivisions: 1e6` → ~10⁶ DOM nodes / tab freeze, non-string
+`dayStart` → `TypeError`). Fixes applied:
+
+- **Client `sanitizeSettings()`** ([clientScript.js](./lib/ui/clientScript.js)) now clamps
+  `gridDivisions` to `[0,2,4,5,10]`, `precisionDecimals` to `[0,1,2]`, `tickIntervalMs` to
+  `[1000,5000,60000]`, validates `dayStart/dayEnd` as `HH:MM`, and only accepts known themes,
+  sorts and view modes. The import path and the settings form both route through it.
+- **Render-time defense-in-depth**: `toFixed` decimal counts and grid-node counts are clamped
+  again at the point of use (`Math.min(MAX_GRID_DIVISIONS, …)`), so a bad value can never
+  reach the DOM even if a caller bypasses `sanitizeSettings`.
+- **Event normalization**: impossible calendar dates (`2026-02-30`), reversed ranges
+  (`end <= start`) and `T24:00` now parse to `null`/are rejected instead of silently rolling over.
+- **Boolean coercion**: `Boolean("false") === true` bug removed; `normalizeBoolean` accepts only
+  real booleans or the exact strings `"true"`/`"false"`.
+- **Import dedupe + confirm**: duplicate event IDs are dropped and a `confirm()` guard precedes
+  the destructive replace.
+- No new DOM sinks introduced; all dynamic text still flows through `textContent`.
 
 ## Summary
 | Severity | Count |

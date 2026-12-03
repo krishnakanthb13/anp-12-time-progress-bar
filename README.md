@@ -35,7 +35,8 @@
 - **Dynamic Calendar Presets & Native Prompt**: One-click `Presets` menu creates dynamic bars from the current date (*Rest of Today*, *This Week*, *This Month*, *This Quarter*, *This Year*) or launches **Amplenote Prompt**.
 - **8 Curated Themes & Card Backdrops**: Cycle between 4 dark themes (*Midnight Slate*, *Obsidian Violet*, *Emerald Forest*, *Dracula Neo*) and 4 light themes (*Clean Daylight*, *Sepia Parchment*, *Frost Slate*, *Lavender Blossom*) via the header button or keyboard shortcut **`T`**. Customize individual cards with 6 built-in backdrops or a custom image URL with live modal preview.
 - **Adaptive Narrow & Wide Layouts**: Automatically adapts between narrow Peek Viewer / mobile panes and wide fullscreen desktops, with dedicated mouse-wheel scrolling and a floating scroll-to-top button.
-- **Zero-Note Persistence & Backups**: All events and UI preferences persist in `app.settings["Time Progress Tracker Data [Do not Edit!]"]`, plus JSON **Export / Import** (bounded at 512 KB / 500 events) inside Settings.
+- **Zero-Note Persistence & Backups**: All events and UI preferences persist in `app.settings["Time Progress Tracker Data [Do not Edit!]"]`, plus JSON **Export / Import** (bounded at 512 KB / 500 events) inside Settings. Imported settings and events are re-sanitized (allow-listed ranges, `HH:MM`, boolean coercion), impossible/reversed dates are dropped, duplicate IDs are de-duplicated, and a confirmation precedes the destructive replace.
+- **Correct Time Math**: Overnight windows report `upcoming` during the evening before they open (they don't falsely read "Complete / 100%"), equal start/end is treated as a full 24-hour day, and completed events freeze their countdown at zero.
 
 ---
 
@@ -65,4 +66,5 @@ All settings are managed from the in-UI **Settings (`⚙️`)** modal—no code 
   - [Code Documentation](./CODE_DOCUMENTATION.md)
   - [Design Philosophy](./DESIGN_PHILOSOPHY.md)
   - [Security Audit](./SECURITY.md)
+  - [Audit & Remediation Log](./ds.md)
   - [Test Report](./test/time-progress-bar.test.md)
