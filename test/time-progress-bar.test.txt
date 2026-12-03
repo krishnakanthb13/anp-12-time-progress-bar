@@ -1,12 +1,12 @@
 Test Report — time-progress-bar (anp-12)
-Date: 2026-12-03
-Duration: 5.51 s
+Date: 2026-12-03 (post-audit remediation)
+Duration: 7.01 s
 
 Metric                Result
 ----------------------------------------
 Total test suites     5 PASS
-Total tests           43
-Passed                43
+Total tests           52
+Passed                52
 Failed                0
 Skipped               0
 Confidence Score      10/10
@@ -14,9 +14,9 @@ Regression Coverage   Yes
 
 Test Suites Breakdown:
 1. test/constants.test.js          - 5/5 passed (Config keys, themes, defaults, ID generator)
-2. test/progressMath.test.js       - 13/13 passed (Happy path, overnight windows, states, security sanitization)
-3. test/noteApi.test.js            - 13/13 passed (app.settings persistence, launchers, fallbacks, promptQuickEvent, errors)
+2. test/progressMath.test.js       - 18/18 passed (Happy path, overnight/24h windows, states, calendar/range/boolean/security sanitization)
+3. test/noteApi.test.js            - 16/16 passed (app.settings persistence integrity, launchers, fallbacks, promptQuickEvent, errors)
 4. test/time-progress-bar.test.js  - 5/5 passed (appOption, renderEmbed, onEmbedCall dispatch & error boundaries)
-5. test/ui.test.js                 - 7/7 passed (HTML/CSS/script checks, JSDOM CRUD/presets/theme/popover flows, XSS escaping)
+5. test/ui.test.js                 - 8/8 passed (HTML/CSS/script checks, JSDOM CRUD/presets/theme/popover flows, import hardening, XSS escaping)
 
 Raw Log: ./time-progress-bar.test.log
