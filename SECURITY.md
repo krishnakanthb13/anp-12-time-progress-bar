@@ -1,6 +1,23 @@
 # Security Audit — time-progress-bar (Updated)
-**Date**: 2026-12-03 (post-audit remediation)
+**Date**: 2026-12-22 (overdue/completion update; previous remediation 2026-12-03)
 **Auditor**: Agent
+
+## Update addendum — overdue separation & completion record (2026-12-22)
+The Overdue tab/sections, due-soon badges, and completion-record display were
+reviewed against the same rules with no new sinks or findings (0 Critical /
+0 Warnings unchanged):
+
+- **No new DOM sinks**: new section headers, badges, and popover date rows are
+  built with `createEl()` + `textContent` like every other card element; the
+  suite still asserts zero `.innerHTML` in the client script.
+- **Timestamp validation**: `createdAt` / `completedAt` / `lastCompletedAt` are
+  now validated via `parseDateTimeMs()` in `normalizeEvent` (server) and
+  `sanitizeImportedEvent` (client import) — garbled values fall back to now /
+  `null` instead of reaching `formatDisplayDate()` as arbitrary strings.
+- **Coverage**: 56 Jest tests (5 suites) pass, including new due-soon /
+  completion-timing / timestamp-validation core tests and a JSDOM
+  overdue-tab/section/completion-record scenario; ESLint and Prettier clean;
+  bundle rebuilt via `node esbuild.js 12`.
 
 ## Remediation addendum — input normalization (2026-12-03)
 The `ds.md` audit found that the client-side JSON import merged `parsed.settings`

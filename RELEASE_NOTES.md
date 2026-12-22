@@ -1,5 +1,25 @@
 # Release Notes: Time & Goals Progress Tracker Plugin
 
+## Unreleased — next (v0.0.14 draft)
+
+**Overdue Separation & Completion Record**
+
+### 🚀 New Features
+- **Dedicated Overdue tab + header**: Unfinished events past their due date now get their own **Overdue** tab (with live count) and a subtle tinted `N overdue` pill in the header that jumps straight to them.
+- **Section headers**: In **Active**/**All**, overdue cards sit under a muted-tinted **Overdue** section header, separate from in-progress/upcoming and Done groups.
+- **Distinct card states (subtle)**: Overdue cards get a soft red-tinted border, `Overdue` badge, and a **Mark Done** shortcut; events due within 24 hours get a muted **Due soon** badge/border. The live tick now re-renders when an event crosses its due date so it moves sections immediately (with a toast). Card grid spacing increased (16px grid / 12px compact) with roomier section headers.
+- **Completion record on Done**: Marking **Done** stamps `completedAt` while keeping the original start/due dates untouched. The Done card shows one unambiguous sub-meta — `Done · Done <when> · Due was <due>` — and the `i` details popover shows the full record (**Start · Due · Span · Created · Done**) plus *Finished X before/after due*; **Reopen** preserves the instant as *Last done* (popover only).
+
+### ⚡ Improvements
+- Status label fixed from `Due Reached` to `Overdue`; `i` button renamed to *Event Details* with full date rows (incl. *Overdue by* for unfinished past-due events).
+- `createdAt`/`completedAt`/`lastCompletedAt` are now validated as real timestamps during normalization/import (garbled values fall back safely); new `getCompletionMs()` / `dueSoon` / `completionDeltaMs` metrics in core + client.
+- **56 Jest tests** (5 suites) — added due-soon/completion-timing/timestamp-validation core tests and a JSDOM overdue-tab/section/completion-record scenario; fixed date-sensitive UI tests to use far-future dates.
+
+### 📚 Known follow-ups (documented, not yet implemented)
+- No undo after **Delete**/**Clear completed**; no “mark overdue Done” bulk action.
+- With **Auto-move completed when due passes** ON, events never appear as overdue (they auto-complete) — intentional, now documented in README.
+- Editing a Done event’s dates recalculates *Finished before/after due* live against the new due date (the stored `completedAt` itself is unchanged).
+
 ## v0.0.13 (2026-12-03)
 
 **Live Daily Window & Event Countdown Dashboard, Pure-DOM Security Hardening, Time Math Fixes & Open-Source Release Prep**

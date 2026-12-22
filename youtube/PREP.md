@@ -62,7 +62,7 @@ SETTINGS, THEMES & BACKUPS
 EVENT CARDS, PRESETS & ORGANIZATION
 * Full Event Modal: Configure Name, Start/End Date & Time, Context notes, Category tag (with suggestions), 6 Card Backdrops + live preview, 8 accent swatches + custom picker, optional background URL, and Top pinning.
 * Dynamic Calendar Presets: Instant menu options for Rest of Today, This Week, This Month, This Quarter, This Year, plus Amplenote Prompt.
-* Organization & Safety: Active, Done, and All tabs with live counters, Search box, Category filter, 5 Sort modes, Grid/Compact view toggle, hover/tap "i" context popovers, and two-click Confirm safeguards for Clear and Delete.
+* Organization & Safety: Active, Overdue, Done, and All tabs with live counters (plus a subtle overdue header pill), Search box, Category filter, 5 Sort modes, Grid/Compact view toggle, hover/tap "i" details popovers, and two-click Confirm safeguards for Clear and Delete.
 
 #Amplenote #Productivity #TimeManagement #GoalTracking #PKM #NoteTaking #OpenSource
 ```
@@ -114,11 +114,11 @@ If you want instant calendar milestones without typing dates manually, open the 
 
 <long pause>
 
-[confident] Finally, let's walk through managing your event cards and toolbar controls. Use the Active, Done, and All tabs with live item counts to separate current milestones from finished ones. To narrow down a busy list, use the debounced Search box, the Category dropdown, or the Sort menu to order by Due Soonest, Highest Percentage, Lowest Percentage, Name A to Z, or Newest. Next to Sort, the layout button toggles between Grid cards and Compact rows, and whenever Done items exist, a Clear button lets you wipe completed cards safely with a two-click Confirm check.
+[confident] Finally, let's walk through managing your event cards and toolbar controls. Use the Active, Overdue, Done, and All tabs with live item counts to separate current milestones from overdue and finished ones -- and notice the subtle overdue pill in the header that jumps you straight to anything past its due date. To narrow down a busy list, use the debounced Search box, the Category dropdown, or the Sort menu to order by Due Soonest, Highest Percentage, Lowest Percentage, Name A to Z, or Newest. Next to Sort, the layout button toggles between Grid cards and Compact rows, and whenever Done items exist, a Clear button lets you wipe completed cards safely with a two-click Confirm check.
 
 <short pause>
 
-On each event card, you see live Days, Hours, Minutes, and Seconds countdown tiles, a slim grid-lined progress bar, percentage readout, and status label such as Upcoming, Left, Overdue, or Completed. When you mark an event Done, its countdown freezes cleanly at zero, and you can Reopen it anytime from the Done or All tab. Click the lowercase i button -- or hover over it on desktop -- to open the context popover showing your full notes, start time, due time, and total duration. You can also Pin, Edit, or remove a card with the same two-click Delete Confirm safeguard. And for quick navigation, a floating scroll-to-top button appears when you scroll down, while pressing Escape closes open modals, menus, or pinned popovers.
+On each event card, you see live Days, Hours, Minutes, and Seconds countdown tiles, a slim grid-lined progress bar, percentage readout, and status label such as Upcoming, In Progress, Overdue, or Done. When you mark an event Done, its countdown freezes at zero, the card shows a single line with the done instant and the original due date, and you can Reopen it anytime -- its last done date stays recorded in the details. Click the lowercase i button -- or hover over it on desktop -- to open the details popover showing your full notes, start and due times, total duration, and created and done timestamps. You can also Pin, Edit, or remove a card with the same two-click Delete Confirm safeguard. And for quick navigation, a floating scroll-to-top button appears when you scroll down, while pressing Escape closes open modals, menus, or pinned popovers.
 
 <long pause>
 
@@ -193,10 +193,10 @@ On each event card, you see live Days, Hours, Minutes, and Seconds countdown til
 
 ### **Section 4: Event Cards, Tabs, Filters & Keyboard Shortcuts**
 > **Speaker**: "Finally, let's walk through organizing and interacting with your event cards:
-> - **Tabs**: Switch between **Active**, **Done**, and **All** tabs with live event counts.
+> - **Tabs**: Switch between **Active**, **Overdue**, **Done**, and **All** tabs with live event counts — overdue items also surface via a subtle `N overdue` header pill (click to jump there) and their own section header in Active/All.
 > - **Filter & View Toolbar**: Type in **Search**, filter by **Category**, sort by *Due Soonest*, *Highest %*, *Lowest %*, *Name (A–Z)*, or *Newest*, toggle between **Grid** and **Compact** layouts, and use two-click **Clear** (`Clear` → `Confirm?`) when finished cards are present.
-> - **Interactive Cards**: Each card renders live `Days / Hrs / Min / Sec` countdown tiles, a slim grid-lined progress bar, percentage, and status hint (`Upcoming`, `Left`, `Overdue`, or `Completed`). Completing an event freezes its countdown at zero, and you can **Reopen** it anytime from **Done** or **All**.
-> - **Info Popover (`i`), Actions & Navigation**: Hover (desktop) or tap (mobile) **`i`** to inspect context notes, start/due timestamps, and total duration. Toggle **Pin**, **Edit**, or remove with two-click **Delete** (`Confirm?`). A floating scroll-to-top button appears when scrolling long lists, and pressing **`Escape`** closes any open modal, preset menu, or pinned popover.
+> - **Interactive Cards**: Each card renders live `Days / Hrs / Min / Sec` countdown tiles, a slim grid-lined progress bar, percentage, and status hint (`Upcoming`, `In Progress` / time left, `Overdue`, or `Done`). Overdue cards get a soft red tint + badge and a **Mark Done** shortcut; events due within 24 hours get a muted **Due soon** badge. Marking **Done** freezes the countdown at zero and stamps the completion instant while keeping the original due date (`Done · Due was …` on the card); you can **Reopen** anytime from **Done** or **All**, with the last done date preserved in details.
+> - **Info Popover (`i`), Actions & Navigation**: Hover (desktop) or tap (mobile) **`i`** to inspect context notes, start/due timestamps, total duration, created/done instants, and finished-early/late (or overdue-by) timing. Toggle **Pin**, **Edit**, or remove with two-click **Delete** (`Confirm?`). A floating scroll-to-top button appears when scrolling long lists, and pressing **`Escape`** closes any open modal, preset menu, or pinned popover.
 >
 > **TL;DR — Managing Your Dashboard:**
 > - Filter cleanly with tabs, search, categories, 5 sort options, and Grid/Compact layouts.
@@ -221,4 +221,4 @@ On each event card, you see live Days, Hours, Minutes, and Seconds countdown til
    - `lib/ui/` builds responsive CSS (`styles.js`), an escaped JSON-bootstrapped HTML document (`dashboardTemplate.js`), and a zero-`innerHTML` client controller (`clientScript.js`) with O(1) `renderedCardRefs` tick updates, `sanitizeSettings()`, `refreshFromHost()` on `visibilitychange`/`focus`, and modal `Tab` focus trapping.
 2. **Build & Verification Workflow**:
    - Bundle to single-file Amplenote IIFE via `node esbuild.js 12` → `build/time-progress-bar.compiled.js`.
-   - Validate across 5 Jest suites (`52/52` unit, API, JSDOM interactive, import-hardening, and XSS tests), ESLint, and Prettier (`test/time-progress-bar.test.md`, `.txt`, `.log`, plus `SECURITY.md` and `ds.md`).
+   - Validate across 5 Jest suites (`56/56` unit, API, JSDOM interactive, import-hardening, and XSS tests), ESLint, and Prettier (`test/time-progress-bar.test.md`, `.txt`, `.log`, plus `SECURITY.md` and `ds.md`).

@@ -4,7 +4,7 @@
 **Scope:** `time-progress-bar.js`, `lib/**`, build bundle, tests, docs
 **Verdict:** Solid, well-structured plugin with a strong security posture (pure-DOM rendering, strict URL/color allow-lists, escaped inline bootstrap). The main weaknesses are in **input normalization on the client-side JSON import path**, **date-range validation**, and **overnight-window edge cases**. No XSS/secret leaks found.
 
-> **Status: all 13 findings below are FIXED.** See [Resolution log](#resolution-log) at the end. Test suite grew from 43 → 52 tests (all passing), lint clean, bundle rebuilt in sync.
+> **Status: all 13 findings below are FIXED.** See [Resolution log](#resolution-log) at the end. Test suite grew from 43 → 52 tests at remediation (2026-12-03), and to **56 tests** with the overdue/completion update (2026-12-22, see follow-up entry at the end) — all passing, lint clean, bundle rebuilt in sync.
 
 ---
 
@@ -366,4 +366,17 @@ All findings above were fixed. Suite: **52/52 passing**, ESLint clean, `node esb
 | 13 | Nits (template interpolation, slice-before-filter, destructive import, pseudo-option args) | Import filters before slicing; `confirm()` guard added; `openEmbed`/`openSidebarEmbed` called with supported signatures only | `noteApi.test.js` fullscreen-view assertions |
 
 **Timer / layout alignment fix:** `.brand-title-row` used `align-items: baseline` while `.brand-title` is an `inline-flex` whose baseline comes from its inline SVG icon — this sat the live clock slightly high. Switched the row to `align-items: center` with explicit `line-height: 1` on the title/clock, and the compact countdown tile from `baseline` to `center` so the small uppercase unit no longer drifts against the number.
+
+---
+
+## Follow-up (2026-12-22) — Overdue separation & completion record
+
+Not part of the original 13 findings; recorded here so this log stays the single audit trail. Suite now **56/56 passing** (was 52), ESLint/Prettier clean, `node esbuild.js 12` bundle in sync. See `RELEASE_NOTES.md` (Unreleased v0.0.14 draft) and `test/time-progress-bar.test.md`.
+
+| # | Change | Detail | Test |
+|---|---|---|---|
+| 14 | Overdue events were indistinguishable in **Active** (red dot + `Due Reached` label) | Dedicated **Overdue** tab + count, subtle `N overdue` header pill, section headers in Active/All, tinted overdue/due-soon card states + badges, **Mark Done** shortcut; live tick re-renders once when an event crosses its due date | `ui.test.js` "separates overdue events…" |
+| 15 | **Done** discarded visible history (`completedAt` stored but never shown; reopen erased it) | Done stamps `completedAt` keeping start/due; card shows one `Done … · Due was …` sub-meta; `i` details popover shows Start/Due/Span/Created/Done + finished-early/late; Reopen preserves `lastCompletedAt` (*Last done*, popover only); timestamps validated in `normalizeEvent` / import sanitizer | `progressMath.test.js` due-soon/completion-timing/lastCompletedAt tests; `ui.test.js` completion-record scenario |
+
+Known follow-ups (documented in `RELEASE_NOTES.md`, not yet implemented): no undo after Delete/Clear; no bulk "mark overdue Done"; auto-move-completed hides the Overdue view by design; editing a Done event's dates recalculates finished-early/late live.
 

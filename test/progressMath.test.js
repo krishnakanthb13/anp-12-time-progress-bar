@@ -1,7 +1,9 @@
 import {
+  DUE_SOON_MS,
   computeEventMetrics,
   computeWindowProgress,
   formatCountdownParts,
+  getCompletionMs,
   normalizeBoolean,
   normalizeEvent,
   normalizeSettings,
@@ -105,6 +107,71 @@ describe("progressMath — Edge Cases", () => {
     expect(doneMetrics.percent).toBe(100);
     expect(doneMetrics.deltaMs).toBe(0);
     expect(doneMetrics.parts).toEqual({ days: 0, hours: 0, minutes: 0, seconds: 0 });
+  });
+
+  it("flags due-soon only inside the final 24h of an active event", () => {
+    const evt = createMockEvent({ startDate: "2026-12-01T00:00", endDate: "2026-12-11T00:00" });
+    const inside = computeEventMetrics(evt, new Date(2026, 11, 10, 12, 0).getTime());
+    expect(inside.status).toBe("active");
+    expect(inside.dueSoon).toBe(true);
+
+    const outside = computeEventMetrics(evt, new Date(2026, 11, 9, 0, 0).getTime());
+    expect(outside.dueSoon).toBe(false);
+
+    const overdue = computeEventMetrics(evt, new Date(2026, 11, 12).getTime());
+    expect(overdue.dueSoon).toBe(false);
+    expect(DUE_SOON_MS).toBe(24 * 60 * 60 * 1000);
+  });
+
+  it("resolves completion timing from completedAt (early vs late vs exactly on due)", () => {
+    const base = { startDate: "2026-12-01T00:00", endDate: "2026-12-11T00:00", completed: true };
+    const early = computeEventMetrics(
+      createMockEvent({ ...base, completedAt: "2026-12-10T00:00:00.000Z" }),
+      new Date(2026, 11, 20).getTime()
+    );
+    expect(early.finishedEarly).toBe(true);
+    expect(early.completionDeltaMs).toBeLessThan(0);
+
+    const late = computeEventMetrics(
+      createMockEvent({ ...base, completedAt: "2026-12-13T00:00:00.000Z" }),
+      new Date(2026, 11, 20).getTime()
+    );
+    expect(late.finishedEarly).toBe(false);
+    expect(late.completionDeltaMs).toBeGreaterThan(0);
+
+    const never = computeEventMetrics(createMockEvent(base), new Date(2026, 11, 20).getTime());
+    expect(never.completedMs).toBeNull();
+    expect(never.completionDeltaMs).toBeNull();
+    expect(never.finishedEarly).toBeNull();
+  });
+
+  it("preserves lastCompletedAt across reopen and validates stored timestamps", () => {
+    const reopened = normalizeEvent({
+      name: "Again",
+      startDate: "2026-12-01T00:00",
+      endDate: "2026-12-11T00:00",
+      completed: false,
+      completedAt: "2026-12-10T00:00:00.000Z",
+      lastCompletedAt: "2026-12-09T12:00:00.000Z",
+      createdAt: "2026-11-01T00:00:00.000Z",
+    });
+    expect(reopened.completedAt).toBeNull();
+    expect(reopened.lastCompletedAt).toBe("2026-12-09T12:00:00.000Z");
+    expect(reopened.createdAt).toBe("2026-11-01T00:00:00.000Z");
+    expect(getCompletionMs(reopened)).toBe(parseDateTimeMs("2026-12-09T12:00:00.000Z", false));
+
+    const garbled = normalizeEvent({
+      name: "Garbled",
+      startDate: "2026-12-01T00:00",
+      endDate: "2026-12-11T00:00",
+      completed: true,
+      completedAt: "not-a-date",
+      lastCompletedAt: "2026-12-09T12:00:00.000Z",
+      createdAt: "Trash",
+    });
+    expect(parseDateTimeMs(garbled.completedAt, false)).not.toBeNull();
+    expect(garbled.lastCompletedAt).toBeNull();
+    expect(parseDateTimeMs(garbled.createdAt, false)).not.toBeNull();
   });
 
   it("reports the hours before an overnight window opens as upcoming", () => {

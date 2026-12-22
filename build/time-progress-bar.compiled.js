@@ -164,8 +164,9 @@ function normalizeEvent(raw) {
   const bgImageUrl = sanitizeImageUrl(raw.bgImageUrl);
   const completed = normalizeBoolean(raw.completed, false);
   const pinned = normalizeBoolean(raw.pinned, false);
-  const createdAt = typeof raw.createdAt === "string" && raw.createdAt ? raw.createdAt : (/* @__PURE__ */ new Date()).toISOString();
-  const completedAt = completed ? typeof raw.completedAt === "string" && raw.completedAt ? raw.completedAt : (/* @__PURE__ */ new Date()).toISOString() : null;
+  const createdAt = typeof raw.createdAt === "string" && parseDateTimeMs(raw.createdAt, false) !== null ? raw.createdAt.trim() : (/* @__PURE__ */ new Date()).toISOString();
+  const completedAt = completed ? typeof raw.completedAt === "string" && parseDateTimeMs(raw.completedAt, false) !== null ? raw.completedAt.trim() : (/* @__PURE__ */ new Date()).toISOString() : null;
+  const lastCompletedAt = !completed && typeof raw.lastCompletedAt === "string" && parseDateTimeMs(raw.lastCompletedAt, false) !== null ? raw.lastCompletedAt.trim() : null;
   return {
     id,
     name,
@@ -179,7 +180,8 @@ function normalizeEvent(raw) {
     completed,
     pinned,
     createdAt,
-    completedAt
+    completedAt,
+    lastCompletedAt
   };
 }
 function normalizeState(parsed) {
@@ -210,6 +212,7 @@ function toLocalDateTimeInput(date) {
   const pad = (n) => String(n).padStart(2, "0");
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
+var DUE_SOON_MS = 24 * 60 * 60 * 1e3;
 
 // anp-12-time-progress-bar/lib/api/noteApi.js
 var cachedState = null;
@@ -748,6 +751,18 @@ body.has-custom-bg .app-backdrop-overlay {
   color: var(--text-primary);
 }
 
+.overdue-alert-pill {
+  background: color-mix(in srgb, var(--danger) 22%, transparent);
+  border-color: color-mix(in srgb, var(--danger) 55%, transparent);
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+.overdue-alert-pill:hover {
+  border-color: var(--danger);
+  color: var(--text-primary);
+}
+
 .header-actions {
   display: flex;
   align-items: center;
@@ -1033,6 +1048,16 @@ body.has-custom-bg .app-backdrop-overlay {
   color: #0b0f19;
 }
 
+.tab-btn.has-overdue .tab-count {
+  background: color-mix(in srgb, var(--danger) 30%, transparent);
+  color: var(--text-primary);
+}
+
+.tab-btn.active.has-overdue .tab-count {
+  background: color-mix(in srgb, var(--danger) 38%, transparent);
+  color: var(--text-primary);
+}
+
 [data-theme="light"] .tab-btn.active .tab-count,
 [data-theme="sepia"] .tab-btn.active .tab-count,
 [data-theme="frost"] .tab-btn.active .tab-count,
@@ -1085,12 +1110,12 @@ body.has-custom-bg .app-backdrop-overlay {
 .events-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr));
-  gap: 10px;
+  gap: 16px;
 }
 
 .events-grid.compact-mode {
   grid-template-columns: 1fr;
-  gap: 7px;
+  gap: 12px;
 }
 
 .event-card {
@@ -1119,6 +1144,19 @@ body.has-custom-bg .app-backdrop-overlay {
 
 .event-card.is-completed {
   opacity: 0.88;
+}
+
+.event-card.is-overdue {
+  border-color: color-mix(in srgb, var(--danger) 55%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--danger) 28%, transparent), var(--shadow-card);
+}
+
+.event-card.is-due-soon {
+  border-color: color-mix(in srgb, var(--warning) 65%, transparent);
+}
+
+.event-card.is-overdue.is-due-soon {
+  border-color: color-mix(in srgb, var(--danger) 55%, transparent);
 }
 
 @keyframes cardEnter {
@@ -1275,6 +1313,20 @@ body.has-custom-bg .app-backdrop-overlay {
   color: var(--text-secondary);
 }
 
+.badge-overdue {
+  background: color-mix(in srgb, var(--danger) 26%, transparent);
+  border: 1px solid color-mix(in srgb, var(--danger) 50%, transparent);
+  color: var(--text-primary);
+  font-weight: 650;
+}
+
+.badge-due-soon {
+  background: color-mix(in srgb, var(--warning) 24%, transparent);
+  border: 1px solid color-mix(in srgb, var(--warning) 50%, transparent);
+  color: var(--text-primary);
+  font-weight: 650;
+}
+
 /* Info (i) button & popover */
 .info-popover-wrap {
   position: relative;
@@ -1376,6 +1428,73 @@ body.has-custom-bg .app-backdrop-overlay {
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+
+.info-date-row.info-completed-row {
+  color: var(--success);
+  font-weight: 650;
+}
+
+.info-date-row.info-late-row {
+  color: var(--danger);
+  font-weight: 650;
+}
+
+.events-section-header {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 20px 0 10px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-elevated);
+}
+
+.events-section-header:first-child {
+  margin-top: 0;
+}
+
+.events-section-header.is-overdue {
+  border-color: color-mix(in srgb, var(--danger) 45%, transparent);
+  background: color-mix(in srgb, var(--danger) 14%, var(--bg-elevated));
+  color: var(--text-primary);
+}
+
+.events-section-header.is-active {
+  border-color: var(--border-strong);
+}
+
+.events-section-header.is-completed {
+  border-color: var(--success);
+}
+
+.events-section-title {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.events-section-count {
+  font-size: 11px;
+  font-weight: 800;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--accent-primary);
+  color: #0b0f19;
+  font-variant-numeric: tabular-nums;
+}
+
+.events-section-header.is-overdue .events-section-count {
+  background: color-mix(in srgb, var(--danger) 30%, transparent);
+  color: var(--text-primary);
+}
+
+.events-section-sub {
+  font-size: 11px;
+  color: var(--text-muted);
 }
 
 /* Windows Events Countdown Style Strip */
@@ -1779,6 +1898,7 @@ function buildDashboardScript() {
   const MAX_IMPORT_BYTES = 512 * 1024;
   const MAX_IMPORT_EVENTS = 500;
   const MAX_GRID_DIVISIONS = 20;
+  const DUE_SOON_MS = 24 * 60 * 60 * 1000;
   const SVG_NS = "http://www.w3.org/2000/svg";
 
   const SVG_SPECS = {
@@ -1961,6 +2081,8 @@ function buildDashboardScript() {
     if (endMs === null) return null;
     const startMs = parseDateTimeMs(item.startDate, false);
     if (startMs !== null && endMs <= startMs) return null;
+    const isCompleted = coerceBoolean(item.completed, false);
+    const validTs = (v) => typeof v === "string" && v.trim() && parseDateTimeMs(v, false) !== null;
     return {
       id: typeof item.id === "string" && item.id.trim() ? item.id.trim() : genId("evt"),
       name: typeof item.name === "string" && item.name.trim() ? item.name.trim().slice(0, 120) : "Untitled Event",
@@ -1971,13 +2093,19 @@ function buildDashboardScript() {
       color: sanitizeColor(item.color),
       backdrop: VALID_BACKDROP_IDS.has(item.backdrop) ? item.backdrop : "none",
       bgImageUrl: sanitizeUrl(item.bgImageUrl),
-      completed: coerceBoolean(item.completed, false),
+      completed: isCompleted,
       pinned: coerceBoolean(item.pinned, false),
-      createdAt: typeof item.createdAt === "string" && item.createdAt ? item.createdAt : new Date().toISOString(),
-      completedAt: coerceBoolean(item.completed, false)
-        ? (typeof item.completedAt === "string" && item.completedAt ? item.completedAt : new Date().toISOString())
-        : null
+      createdAt: validTs(item.createdAt) ? item.createdAt.trim() : new Date().toISOString(),
+      completedAt: isCompleted
+        ? (validTs(item.completedAt) ? item.completedAt.trim() : new Date().toISOString())
+        : null,
+      lastCompletedAt: !isCompleted && validTs(item.lastCompletedAt) ? item.lastCompletedAt.trim() : null
     };
+  }
+
+  function getCompletionMs(evt) {
+    if (!evt || typeof evt !== "object") return null;
+    return parseDateTimeMs(evt.completed ? evt.completedAt : evt.lastCompletedAt, false);
   }
 
   function formatDisplayDate(ms) {
@@ -2069,7 +2197,21 @@ function buildDashboardScript() {
       pct = Math.max(0, Math.min(100, ((nowMs - startMs) / totalMs) * 100));
       deltaMs = endMs - nowMs;
     }
-    return { status, pct, startMs, endMs, totalMs, deltaMs, parts: formatParts(deltaMs) };
+    const completedMs = getCompletionMs(evt);
+    const completionDeltaMs = completedMs !== null ? completedMs - endMs : null;
+    return {
+      status,
+      pct,
+      startMs,
+      endMs,
+      totalMs,
+      deltaMs,
+      parts: formatParts(deltaMs),
+      dueSoon: status === "active" && deltaMs <= DUE_SOON_MS,
+      completedMs,
+      completionDeltaMs,
+      finishedEarly: completionDeltaMs === null ? null : completionDeltaMs <= 0
+    };
   }
 
   function showToast(msg) {
@@ -2237,16 +2379,23 @@ function buildDashboardScript() {
   function getStatusMeta(status) {
     switch (status) {
       case "upcoming": return { label: "Upcoming", dotCls: "dot-upcoming" };
-      case "overdue": return { label: "Due Reached", dotCls: "dot-overdue" };
-      case "completed": return { label: "Completed", dotCls: "dot-completed" };
+      case "overdue": return { label: "Overdue", dotCls: "dot-overdue" };
+      case "completed": return { label: "Done", dotCls: "dot-completed" };
       default: return { label: "In Progress", dotCls: "dot-active" };
     }
+  }
+
+  function isOverdueEvent(evt, nowMs) {
+    if (!evt || evt.completed) return false;
+    const endMs = parseDateTimeMs(evt.endDate, true);
+    return endMs !== null && nowMs >= endMs;
   }
 
   function getFilteredAndSortedEvents(nowMs) {
     const q = searchQuery.trim().toLowerCase();
     const list = (state.events || []).filter((evt) => {
       if (activeTab === "active" && evt.completed) return false;
+      if (activeTab === "overdue" && !isOverdueEvent(evt, nowMs)) return false;
       if (activeTab === "completed" && !evt.completed) return false;
       if (categoryFilter !== "all" && (evt.category || "").trim() !== categoryFilter) return false;
       if (!q) return true;
@@ -2279,13 +2428,26 @@ function buildDashboardScript() {
   }
 
   function createEmptyStateNode(hasAny) {
+    const emptyTexts = {
+      overdue: {
+        title: "Nothing overdue \u2014 nice!",
+        body: "No unfinished events have passed their due date."
+      },
+      completed: {
+        title: "No completed events yet",
+        body: "Mark an event Done and its full date record will appear here."
+      }
+    };
+    const tabEmpty = emptyTexts[activeTab];
     return createEl("div", { className: "empty-state" }, [
       createEl("div", { className: "empty-icon" }, [createSvgIcon("clock")]),
-      createEl("h3", { textContent: hasAny ? "No matching events" : "No tracked events yet" }),
+      createEl("h3", { textContent: tabEmpty ? tabEmpty.title : hasAny ? "No matching events" : "No tracked events yet" }),
       createEl("p", {
-        textContent: hasAny
-          ? "Clear your search or switch between Active and Done."
-          : "Add a custom event with a due date and context, or load dynamic presets."
+        textContent: tabEmpty
+          ? tabEmpty.body
+          : hasAny
+            ? "Clear your search or switch between Active and Done."
+            : "Add a custom event with a due date and context, or load dynamic presets."
       }),
       createEl("div", { className: "empty-actions" }, [
         activeTab !== "completed"
@@ -2313,6 +2475,40 @@ function buildDashboardScript() {
 
     const dotEl = createEl("span", { className: "status-dot " + statusMeta.dotCls, title: statusMeta.label });
     const statusEl = createEl("span", { textContent: statusMeta.label });
+    const createdMs = parseDateTimeMs(evt.createdAt, false);
+    const completionLabel =
+      metrics.completedMs === null
+        ? null
+        : evt.completed
+          ? "Done: " + formatDisplayDate(metrics.completedMs)
+          : "Last done: " + formatDisplayDate(metrics.completedMs);
+    const timingLabel =
+      metrics.completionDeltaMs === null
+        ? metrics.status === "overdue"
+          ? "Overdue by: " + formatDurationLabel(metrics.deltaMs)
+          : null
+        : metrics.completionDeltaMs <= 0
+          ? "Finished " + formatDurationLabel(Math.abs(metrics.completionDeltaMs)) + " before due"
+          : "Finished " + formatDurationLabel(metrics.completionDeltaMs) + " after due";
+    const infoDateRows = [
+      createEl("span", { className: "info-date-row", textContent: "Start: " + formatDisplayDate(metrics.startMs) }),
+      createEl("span", { className: "info-date-row", textContent: "Due: " + formatDisplayDate(metrics.endMs) }),
+      createEl("span", { className: "info-date-row", textContent: "Span: " + formatDurationLabel(metrics.totalMs) })
+    ];
+    if (createdMs !== null) {
+      infoDateRows.push(createEl("span", { className: "info-date-row", textContent: "Created: " + formatDisplayDate(createdMs) }));
+    }
+    if (completionLabel) {
+      infoDateRows.push(createEl("span", { className: "info-date-row info-completed-row", textContent: completionLabel }));
+    }
+    if (timingLabel) {
+      infoDateRows.push(
+        createEl("span", {
+          className: metrics.completionDeltaMs !== null && metrics.completionDeltaMs > 0 ? "info-date-row info-late-row" : "info-date-row",
+          textContent: timingLabel
+        })
+      );
+    }
     const contextText = evt.context || "No context added yet. Click Edit to add notes, links, or milestones.";
 
     const infoWrap = createEl("div", { className: "info-popover-wrap" }, [
@@ -2320,19 +2516,15 @@ function buildDashboardScript() {
         type: "button",
         className: "info-btn",
         "data-action": "toggle-info",
-        "aria-label": "Show event context",
+        "aria-label": "Show event details",
         "aria-expanded": "false",
-        title: "Hover or tap for context",
+        title: "Hover or tap for details",
         textContent: "i"
       }),
       createEl("div", { className: "info-popover", role: "tooltip" }, [
-        createEl("div", { className: "info-popover-title", textContent: "Event Context" }),
+        createEl("div", { className: "info-popover-title", textContent: "Event Details" }),
         createEl("div", { className: "info-popover-context", textContent: contextText }),
-        createEl("div", { className: "info-popover-dates" }, [
-          createEl("span", { textContent: "Start: " + formatDisplayDate(metrics.startMs) }),
-          createEl("span", { textContent: "End: " + formatDisplayDate(metrics.endMs) }),
-          createEl("span", { textContent: "Span: " + formatDurationLabel(metrics.totalMs) })
-        ])
+        createEl("div", { className: "info-popover-dates" }, infoDateRows)
       ])
     ]);
 
@@ -2360,16 +2552,33 @@ function buildDashboardScript() {
     const hintEl = createEl("span", { textContent: getTimingHint(metrics) });
     const pctEl = createEl("span", { className: "progress-pct-text", textContent: pctText });
 
+    const isOverdue = metrics.status === "overdue";
     const primaryActionBtn = evt.completed
       ? createEl("button", { type: "button", className: "btn btn-sm", "data-action": "reopen" }, [createSvgIcon("undo"), " Reopen"])
-      : createEl("button", { type: "button", className: "btn btn-sm", "data-action": "complete" }, [createSvgIcon("check"), " Done"]);
+      : createEl(
+          "button",
+          {
+            type: "button",
+            className: "btn btn-sm" + (isOverdue ? " btn-danger" : ""),
+            "data-action": "complete",
+            title: isOverdue ? "Mark overdue event as done" : "Mark as done"
+          },
+          [createSvgIcon("check"), isOverdue ? " Mark Done" : " Done"]
+        );
+    const cardCls =
+      "event-card" +
+      (evt.pinned ? " is-pinned" : "") +
+      (evt.completed ? " is-completed" : "") +
+      (isOverdue ? " is-overdue" : "") +
+      (metrics.dueSoon ? " is-due-soon" : "");
 
     const card = createEl(
       "article",
       {
-        className: "event-card" + (evt.pinned ? " is-pinned" : "") + (evt.completed ? " is-completed" : ""),
+        className: cardCls,
         "data-event-id": evt.id,
-        style: "--card-accent:" + safeColor
+        "data-status": metrics.status,
+        style: "--card-accent:" + (isOverdue ? "var(--danger)" : safeColor)
       },
       [
         bgLayer,
@@ -2380,13 +2589,20 @@ function buildDashboardScript() {
                 dotEl,
                 createEl("h3", { className: "card-name", textContent: evt.name }),
                 evt.category ? createEl("span", { className: "badge", textContent: evt.category }) : null,
-                evt.pinned ? createEl("span", { className: "badge", textContent: "Pinned" }) : null
+                evt.pinned ? createEl("span", { className: "badge", textContent: "Pinned" }) : null,
+                isOverdue ? createEl("span", { className: "badge badge-overdue", textContent: "Overdue" }) : null,
+                metrics.dueSoon ? createEl("span", { className: "badge badge-due-soon", textContent: "Due soon" }) : null
               ]),
-              createEl("div", { className: "card-sub-meta" }, [
-                statusEl,
-                " \xB7 ",
-                createEl("span", { textContent: "Due " + formatDisplayDate(metrics.endMs) })
-              ])
+              createEl("div", { className: "card-sub-meta" }, evt.completed
+                ? [
+                    statusEl,
+                    createEl("span", { textContent: " \xB7 Done " + formatDisplayDate(metrics.completedMs) + " \xB7 Due was " + formatDisplayDate(metrics.endMs) })
+                  ]
+                : [
+                    statusEl,
+                    " \xB7 ",
+                    createEl("span", { textContent: "Due " + formatDisplayDate(metrics.endMs) })
+                  ])
             ]),
             infoWrap
           ]),
@@ -2425,8 +2641,36 @@ function buildDashboardScript() {
 
     return {
       card,
-      ref: { id: evt.id, fillEl, pctEl, statusEl, dotEl, hintEl, dEl, hEl, mEl, sEl }
+      ref: { id: evt.id, cardEl: card, lastStatus: metrics.status, fillEl, pctEl, statusEl, dotEl, hintEl, dEl, hEl, mEl, sEl }
     };
+  }
+
+  function getEventGroup(metrics) {
+    if (metrics.status === "completed") return "completed";
+    if (metrics.status === "overdue") return "overdue";
+    return "active";
+  }
+
+  function createSectionHeaderNode(groupKey, count) {
+    const meta = {
+      overdue: { cls: "is-overdue", title: "Overdue", sub: "Past due date \u2014 not marked Done yet" },
+      active: { cls: "is-active", title: "In Progress & Upcoming", sub: "Still within their start \u2192 due window" },
+      completed: { cls: "is-completed", title: "Done", sub: "Completed \u2014 full date record kept on each card" }
+    }[groupKey] || { cls: "", title: groupKey, sub: "" };
+    return createEl("div", { className: "events-section-header " + meta.cls, role: "heading", "aria-level": "2" }, [
+      createEl("span", { className: "events-section-title", textContent: meta.title }),
+      createEl("span", { className: "events-section-count", textContent: String(count) }),
+      meta.sub ? createEl("span", { className: "events-section-sub", textContent: meta.sub }) : null
+    ]);
+  }
+
+  function updateOverdueAlert(overdueCount) {
+    const alertEl = $("overdue-alert-pill");
+    if (!alertEl) return;
+    alertEl.style.display = overdueCount > 0 ? "inline-flex" : "none";
+    alertEl.textContent = overdueCount + " overdue";
+    const tabBtn = document.querySelector('[data-tab="overdue"]');
+    if (tabBtn) tabBtn.classList.toggle("has-overdue", overdueCount > 0);
   }
 
   function renderEvents() {
@@ -2434,15 +2678,19 @@ function buildDashboardScript() {
     const nowMs = Date.now();
     const events = state.events || [];
     let activeCount = 0;
+    let overdueCount = 0;
     let completedCount = 0;
     for (const e of events) {
       if (e.completed) completedCount++;
+      else if (isOverdueEvent(e, nowMs)) overdueCount++;
       else activeCount++;
     }
 
     if ($("tab-count-active")) $("tab-count-active").textContent = String(activeCount);
+    if ($("tab-count-overdue")) $("tab-count-overdue").textContent = String(overdueCount);
     if ($("tab-count-completed")) $("tab-count-completed").textContent = String(completedCount);
     if ($("tab-count-all")) $("tab-count-all").textContent = String(events.length);
+    updateOverdueAlert(overdueCount);
 
     const clearBtn = $("btn-clear-completed");
     if (clearBtn) {
@@ -2466,17 +2714,34 @@ function buildDashboardScript() {
       showSeconds: state.settings.showSeconds !== false
     };
     const isCompact = state.settings.viewMode === "compact";
-    const gridNode = createEl("div", { className: "events-grid" + (isCompact ? " compact-mode" : "") });
+    const groups = new Map();
+    for (const item of items) {
+      const key = getEventGroup(item.metrics);
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(item);
+    }
+    const groupOrder = activeTab === "all" ? ["overdue", "active", "completed"] : [...groups.keys()];
     const nextRefs = [];
+    const sectionNodes = [];
 
-    for (const { evt, metrics } of items) {
-      const { card, ref } = createCardNode(evt, metrics, opts);
-      gridNode.appendChild(card);
-      nextRefs.push(ref);
+    const visibleGroupCount = groupOrder.filter((k) => (groups.get(k) || []).length > 0).length;
+    for (const groupKey of groupOrder) {
+      const groupItems = groups.get(groupKey);
+      if (!groupItems || groupItems.length === 0) continue;
+      if (visibleGroupCount > 1) {
+        sectionNodes.push(createSectionHeaderNode(groupKey, groupItems.length));
+      }
+      const gridNode = createEl("div", { className: "events-grid" + (isCompact ? " compact-mode" : "") });
+      for (const { evt, metrics } of groupItems) {
+        const { card, ref } = createCardNode(evt, metrics, opts);
+        gridNode.appendChild(card);
+        nextRefs.push(ref);
+      }
+      sectionNodes.push(gridNode);
     }
 
     renderedCardRefs = nextRefs;
-    container.replaceChildren(gridNode);
+    container.replaceChildren(...sectionNodes);
     updateTick(nowMs);
   }
 
@@ -2537,10 +2802,15 @@ function buildDashboardScript() {
       return;
     }
 
+    let becameOverdue = false;
     for (const ref of renderedCardRefs) {
       const evt = eventMap.get(ref.id);
       if (!evt) continue;
       const m = computeEvent(evt, nowMs);
+      if (ref.lastStatus && ref.lastStatus !== m.status && (ref.lastStatus === "overdue" || m.status === "overdue")) {
+        becameOverdue = true;
+      }
+      ref.lastStatus = m.status;
       const statusMeta = getStatusMeta(m.status);
       const cardPct = m.pct.toFixed(decimals) + "%";
 
@@ -2553,6 +2823,17 @@ function buildDashboardScript() {
       if (ref.hEl) ref.hEl.textContent = pad2(m.parts.hours);
       if (ref.mEl) ref.mEl.textContent = pad2(m.parts.minutes);
       if (ref.sEl) ref.sEl.textContent = pad2(m.parts.seconds);
+      if (ref.cardEl) {
+        ref.cardEl.classList.toggle("is-overdue", m.status === "overdue");
+        ref.cardEl.classList.toggle("is-due-soon", m.dueSoon);
+        ref.cardEl.setAttribute("data-status", m.status);
+      }
+    }
+
+    if (becameOverdue) {
+      const wasPinned = document.querySelector(".info-popover-wrap.pinned");
+      renderEvents();
+      if (wasPinned) showToast("An event just became overdue");
     }
   }
 
@@ -2738,7 +3019,8 @@ function buildDashboardScript() {
       completed: false,
       pinned: false,
       createdAt: new Date().toISOString(),
-      completedAt: null
+      completedAt: null,
+      lastCompletedAt: null
     };
     state.events.unshift(evt);
     activeTab = "active";
@@ -2767,6 +3049,14 @@ function buildDashboardScript() {
 
   function bindEvents() {
     $("btn-add-event").addEventListener("click", () => openEventModal(null));
+    const overdueAlert = $("overdue-alert-pill");
+    if (overdueAlert) {
+      overdueAlert.addEventListener("click", () => {
+        activeTab = "overdue";
+        updateTabButtons();
+        renderEvents();
+      });
+    }
     $("window-pill").addEventListener("click", openSettingsModal);
     $("btn-settings").addEventListener("click", openSettingsModal);
     $("theme-cycler-btn").addEventListener("click", cycleTheme);
@@ -2913,7 +3203,8 @@ function buildDashboardScript() {
           completed: false,
           pinned: $("evt-pinned").checked,
           createdAt: new Date().toISOString(),
-          completedAt: null
+          completedAt: null,
+          lastCompletedAt: null
         });
         activeTab = "active";
         updateTabButtons();
@@ -3130,20 +3421,23 @@ function buildDashboardScript() {
       }
 
       if (action === "complete") {
+        const nowIso = new Date().toISOString();
         state.events[idx].completed = true;
-        state.events[idx].completedAt = new Date().toISOString();
+        state.events[idx].completedAt = nowIso;
+        state.events[idx].lastCompletedAt = null;
         renderEvents();
         persistState(true);
-        showToast("Moved to Done");
+        showToast("Done \u2713 \xB7 " + formatDisplayDate(Date.parse(nowIso)) + " \xB7 start/due kept in \u24D8 details");
         return;
       }
 
       if (action === "reopen") {
+        state.events[idx].lastCompletedAt = state.events[idx].completedAt || state.events[idx].lastCompletedAt || null;
         state.events[idx].completed = false;
         state.events[idx].completedAt = null;
         renderEvents();
         persistState(true);
-        showToast("Reopened to Active");
+        showToast("Reopened to Active \xB7 last done date kept in \u24D8 details");
         return;
       }
 
@@ -3303,6 +3597,7 @@ function buildDashboardHtml(initialState) {
             <button type="button" class="meta-pill" id="window-pill" title="Edit Today's tracking window">
               <span id="window-range-label">--:-- \u2192 --:--</span>
             </button>
+            <button type="button" class="meta-pill overdue-alert-pill" id="overdue-alert-pill" style="display:none;" title="Show overdue events">0 overdue</button>
           </div>
         </div>
 
@@ -3348,6 +3643,7 @@ function buildDashboardHtml(initialState) {
       <section class="toolbar" aria-label="Filter and view controls">
         <div class="tab-group" role="tablist">
           <button type="button" class="tab-btn active" data-tab="active" role="tab" aria-selected="true" aria-controls="events-container">Active <span class="tab-count" id="tab-count-active">0</span></button>
+          <button type="button" class="tab-btn" data-tab="overdue" role="tab" aria-selected="false" aria-controls="events-container">Overdue <span class="tab-count" id="tab-count-overdue">0</span></button>
           <button type="button" class="tab-btn" data-tab="completed" role="tab" aria-selected="false" aria-controls="events-container">Done <span class="tab-count" id="tab-count-completed">0</span></button>
           <button type="button" class="tab-btn" data-tab="all" role="tab" aria-selected="false" aria-controls="events-container">All <span class="tab-count" id="tab-count-all">0</span></button>
         </div>

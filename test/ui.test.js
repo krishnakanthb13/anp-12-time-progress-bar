@@ -15,6 +15,9 @@ describe("UI & Template — Happy Path", () => {
     expect(html).toContain('id="event-modal"');
     expect(html).toContain('id="settings-modal"');
     expect(html).toContain('id="scroll-top-btn"');
+    expect(html).toContain('id="overdue-alert-pill"');
+    expect(html).toContain('data-tab="overdue"');
+    expect(html).toContain('id="tab-count-overdue"');
   });
 
   it("includes all 8 themes, responsive breakpoints, scroll-anchor protection, and backdrop presets in CSS", () => {
@@ -78,8 +81,8 @@ describe("UI Interactive DOM (JSDOM) — Happy Path & Regression", () => {
     // Open Add Modal and submit event
     document.getElementById("btn-add-event").click();
     document.getElementById("evt-name").value = "Exam Prep";
-    document.getElementById("evt-start").value = "2026-12-01T00:00";
-    document.getElementById("evt-end").value = "2026-12-20T23:59";
+    document.getElementById("evt-start").value = "2030-12-01T00:00";
+    document.getElementById("evt-end").value = "2030-12-20T23:59";
     document.getElementById("evt-context").value = "Chapters 1 to 5";
     document.getElementById("evt-category").value = "Study";
     document.getElementById("evt-backdrop").value = "ocean";
@@ -88,6 +91,9 @@ describe("UI Interactive DOM (JSDOM) — Happy Path & Regression", () => {
     expect(document.getElementById("tab-count-active").textContent).toBe("1");
     expect(document.querySelector(".card-name").textContent).toBe("Exam Prep");
     expect(document.querySelector(".info-popover-context").textContent).toBe("Chapters 1 to 5");
+    expect(document.querySelector(".info-popover-title").textContent).toBe("Event Details");
+    expect(document.querySelector(".info-popover-dates").textContent).toContain("Start:");
+    expect(document.querySelector(".info-popover-dates").textContent).toContain("Due:");
     expect(document.querySelector(".card-bg-layer.backdrop-ocean")).not.toBeNull();
     // Regression: preset backdrops must NOT render .card-bg-scrim unless custom bgImageUrl is present
     expect(document.querySelector(".card-bg-scrim")).toBeNull();
@@ -107,10 +113,10 @@ describe("UI Interactive DOM (JSDOM) — Happy Path & Regression", () => {
     expect(pinBtn.getAttribute("aria-pressed")).toBe("true");
     expect(pinBtn.classList.contains("is-active")).toBe(true);
 
-    // ArrowRight roving keyboard navigation switches tabs
+    // ArrowRight roving keyboard navigation switches tabs (Active → Overdue → Done)
     const activeTabBtn = document.querySelector('[data-tab="active"]');
     activeTabBtn.dispatchEvent(new window.KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
-    expect(document.querySelector('[data-tab="completed"]').getAttribute("aria-selected")).toBe("true");
+    expect(document.querySelector('[data-tab="overdue"]').getAttribute("aria-selected")).toBe("true");
     document.querySelector('[data-tab="active"]').click();
 
     // Move to Done tab
@@ -133,6 +139,130 @@ describe("UI Interactive DOM (JSDOM) — Happy Path & Regression", () => {
     expect(document.getElementById("tab-count-active").textContent).toBe("0");
   });
 
+  it("separates overdue events, shows section headers, and keeps the full completion record in info", () => {
+    const overdueState = {
+      ...DEFAULT_STATE,
+      settings: { ...DEFAULT_STATE.settings, showTodayBar: false },
+      events: [
+        {
+          id: "evt_overdue",
+          name: "Past Due Task",
+          startDate: "2000-01-01T00:00",
+          endDate: "2000-01-02T00:00",
+          context: "Missed deadline",
+          category: "Work",
+          color: "#38bdf8",
+          backdrop: "none",
+          bgImageUrl: "",
+          completed: false,
+          pinned: false,
+          createdAt: "2000-01-01T00:00:00.000Z",
+          completedAt: null,
+          lastCompletedAt: null,
+        },
+        {
+          id: "evt_done",
+          name: "Finished Task",
+          startDate: "2000-01-01T00:00",
+          endDate: "2000-01-10T00:00",
+          context: "Shipped",
+          category: "Work",
+          color: "#10b981",
+          backdrop: "none",
+          bgImageUrl: "",
+          completed: true,
+          pinned: false,
+          createdAt: "2000-01-01T00:00:00.000Z",
+          completedAt: "2000-01-09T00:00:00.000Z",
+          lastCompletedAt: null,
+        },
+        {
+          id: "evt_active",
+          name: "Ongoing Task",
+          startDate: "2000-01-01T00:00",
+          endDate: "2999-01-01T00:00",
+          context: "In progress",
+          category: "Work",
+          color: "#6366f1",
+          backdrop: "none",
+          bgImageUrl: "",
+          completed: false,
+          pinned: false,
+          createdAt: "2000-01-01T00:00:00.000Z",
+          completedAt: null,
+          lastCompletedAt: null,
+        },
+      ],
+    };
+    mountDashboard(overdueState);
+
+    // Active count excludes the overdue event; pill + Overdue tab surface it
+    expect(document.getElementById("tab-count-active").textContent).toBe("1");
+    expect(document.getElementById("tab-count-overdue").textContent).toBe("1");
+    expect(document.getElementById("tab-count-completed").textContent).toBe("1");
+    const pill = document.getElementById("overdue-alert-pill");
+    expect(pill.style.display).toBe("inline-flex");
+    expect(pill.textContent).toContain("1 overdue");
+    expect(document.querySelector('[data-tab="overdue"]').classList.contains("has-overdue")).toBe(true);
+
+    // Active tab groups overdue and in-progress cards under separate headers,
+    // with the In Progress header (and its margins) separating the two groups
+    const sectionHeaders = Array.from(document.querySelectorAll(".events-section-header"));
+    expect(sectionHeaders.map((h) => h.textContent)).toEqual(
+      expect.arrayContaining([expect.stringContaining("Overdue"), expect.stringContaining("In Progress")])
+    );
+    const overdueHeader = document.querySelector(".events-section-header.is-overdue");
+    expect(overdueHeader).not.toBeNull();
+    expect(overdueHeader.textContent).toContain("Overdue");
+    const activeHeader = document.querySelector(".events-section-header.is-active");
+    expect(activeHeader).not.toBeNull();
+    expect(overdueHeader.compareDocumentPosition(activeHeader) & 4).toBeTruthy();
+    expect(document.querySelector('.event-card[data-event-id="evt_active"]')).not.toBeNull();
+    const overdueCard = document.querySelector('.event-card[data-event-id="evt_overdue"]');
+    expect(overdueCard.classList.contains("is-overdue")).toBe(true);
+    expect(overdueCard.getAttribute("data-status")).toBe("overdue");
+    expect(overdueCard.querySelector(".badge-overdue").textContent).toBe("Overdue");
+    expect(overdueCard.querySelector('[data-action="toggle-info"]').getAttribute("aria-label")).toBe("Show event details");
+    expect(overdueCard.querySelector(".info-popover-dates").textContent).toContain("Overdue by:");
+    expect(overdueCard.querySelector('[data-action="complete"]').textContent).toContain("Mark Done");
+
+    // Header pill jumps to the dedicated Overdue tab
+    pill.click();
+    expect(document.querySelector('[data-tab="overdue"]').getAttribute("aria-selected")).toBe("true");
+    expect(document.querySelectorAll(".event-card")).toHaveLength(1);
+
+    // Marking Done from Overdue keeps start/due/completed visible in info + card meta
+    document.querySelector('[data-action="complete"]').click();
+    expect(document.getElementById("tab-count-overdue").textContent).toBe("0");
+    expect(document.getElementById("tab-count-completed").textContent).toBe("2");
+    expect(pill.style.display).toBe("none");
+
+    document.querySelector('[data-tab="completed"]').click();
+    const doneCard = document.querySelector('.event-card[data-event-id="evt_overdue"]');
+    expect(doneCard).not.toBeNull();
+    // Card face: single unambiguous sub-meta (Done <when> · Due was <due>), no duplicate Completed line
+    expect(doneCard.querySelector(".card-completed-meta")).toBeNull();
+    const doneSubMeta = doneCard.querySelector(".card-sub-meta").textContent;
+    expect(doneSubMeta).toContain("Done");
+    expect(doneSubMeta).toContain("Due was");
+    expect(doneSubMeta).not.toContain("Completed");
+    const doneDates = doneCard.querySelector(".info-popover-dates").textContent;
+    expect(doneDates).toContain("Start:");
+    expect(doneDates).toContain("Due:");
+    expect(doneDates).toContain("Done:");
+    expect(doneDates).toContain("Finished");
+    expect(doneDates).toContain("after due");
+
+    // Reopen preserves the completion instant as "Last done" in info only
+    // (the reopened event is past due again, so it reappears under Overdue)
+    doneCard.querySelector('[data-action="reopen"]').click();
+    document.querySelector('[data-tab="overdue"]').click();
+    const reopenedCard = document.querySelector('.event-card[data-event-id="evt_overdue"]');
+    expect(reopenedCard).not.toBeNull();
+    expect(reopenedCard.querySelector(".info-popover-dates").textContent).toContain("Last done:");
+    expect(reopenedCard.querySelector(".card-sub-meta").textContent).not.toContain("Last done");
+  });
+
   it("cycles themes via button and T shortcut, and toggles compact view mode", () => {
     mountDashboard();
     expect(document.documentElement.getAttribute("data-theme")).toBe("midnight");
@@ -153,7 +283,7 @@ describe("UI Interactive DOM (JSDOM) — Happy Path & Regression", () => {
       version: 1,
       settings: { precisionDecimals: -1, gridDivisions: 1000000, dayStart: 123, autoMoveCompleted: "false" },
       events: [
-        { id: "dup", name: "First", startDate: "2026-12-01T00:00", endDate: "2026-12-10T23:59" },
+        { id: "dup", name: "First", startDate: "2030-12-01T00:00", endDate: "2030-12-10T23:59" },
         { id: "dup", name: "Second", startDate: "2026-12-02T00:00", endDate: "2026-12-11T23:59" },
         { id: "bad", name: "Impossible", startDate: "2026-03-01T00:00", endDate: "2026-02-30" },
       ],
